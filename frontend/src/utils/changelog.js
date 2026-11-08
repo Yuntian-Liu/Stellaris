@@ -5,7 +5,7 @@
  * ⚠️ 公开文件：不得出现私人信息（姓名/化名/感情相关代称等）
  */
 
-export const APP_VERSION = 'V1.6.4 Betelgeuse'
+export const APP_VERSION = 'V1.6.5 Betelgeuse'
 
 /** 协议版本（用户协议/隐私政策/会员协议最后更新日期，改协议时同步递增；同一天多次修订追加 .2/.3 后缀） */
 export const AGREEMENT_VERSION = '2026-09-29'
@@ -34,6 +34,13 @@ export const CHANGELOG = [
       '幕后：诊断日志覆盖新交互全链路；管理后台成本曲线断线与模型健康误报修复',
     ],
     patches: [
+      {
+        version: 'V1.6.5', date: '2026-11-08',
+        items: [
+          '修复：小红书链接无法提取的问题（小红书国际站近期启用了新域名，旧链接会跳转到新地址，我们已同步支持）',
+          '迁移完成横幅已按计划下线',
+        ],
+      },
       {
         version: 'V1.6.4', date: '2026-10-23',
         items: [

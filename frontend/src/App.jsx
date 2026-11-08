@@ -21,8 +21,6 @@ const AdminView = lazy(() => import('./pages/AdminView'))
 import UpdateModals from './components/UpdateModals'
 import DataExportModal from './components/DataExportModal'
 
-// 停服迁移公告条的"当日不再提示"键（V1.6.1 临时）
-const MIG_BANNER_KEY = 'stellaris_mig_banner_dismissed'
 import AgreementModal from './components/AgreementModal'
 import MeteorShower from './components/MeteorShower'
 import BillingPills from './components/BillingPills'
@@ -161,10 +159,6 @@ export default function App() {
   }, [page])
   const [taskData, setTaskData] = useState(null)
   const [chatOpen, setChatOpen] = useState(false)   // AI 解读分栏态（容器扩宽 760→1180）
-  // 停服迁移公告条（V1.6.1 临时；✕ 关闭后当日不再出现）
-  const [migBanner, setMigBanner] = useState(
-    () => localStorage.getItem(MIG_BANNER_KEY) !== new Date().toDateString()
-  )
   // 维护模式全屏覆盖（V1.6.1：API 503+maintenance 触发；#/admin 与 #/auth 豁免——管理员通道）
   const [maintenance, setMaintenance] = useState(false)
   useEffect(() => {
@@ -519,37 +513,7 @@ export default function App() {
       </div>
       </div>
 
-      {/* ── 迁移完成横幅（V1.6.4：跑马灯，hover 暂停；关闭后当日不再出现；留存约一周后随下版退役）── */}
-      {migBanner && (
-        <div style={{
-          position: 'relative',
-          background: 'var(--accent-light)',
-          borderBottom: '1px solid var(--hairline)',
-          padding: '8px 0',
-          fontSize: 12.5,
-          color: 'var(--body)',
-          lineHeight: 1.7,
-        }}>
-          <div className="mig-marquee">
-            <div className="mig-track">
-              <span>服务器迁移已于 <strong>10 月 23 日（周五）13:10</strong> 顺利完成，各项服务已恢复正常。建议顺手检查你的历史记录、余额与文件柜是否完整；如有任何缺漏，请通过工单或邮箱 <strong>it@ytunx.com</strong> 联系我们，我们会尽快处理。</span>
-              <span aria-hidden="true" className="mig-dup">服务器迁移已于 <strong>10 月 23 日（周五）13:10</strong> 顺利完成，各项服务已恢复正常。建议顺手检查你的历史记录、余额与文件柜是否完整；如有任何缺漏，请通过工单或邮箱 <strong>it@ytunx.com</strong> 联系我们，我们会尽快处理。</span>
-            </div>
-          </div>
-          <span
-            style={{
-              position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
-              color: 'var(--mute)', cursor: 'pointer', padding: '2px 6px',
-              background: 'var(--accent-light)',
-            }}
-            title="今日不再提示"
-            onClick={() => {
-              localStorage.setItem(MIG_BANNER_KEY, new Date().toDateString())
-              setMigBanner(false)
-            }}
-          >✕</span>
-        </div>
-      )}
+      {/* 迁移完成横幅已于 V1.6.5 退役（V1.6.4 引入，按计划留存约一周） */}
 
       <Content className="app-shell-content" style={{
         maxWidth: (chatOpen || wideSubview || adminOpen) ? 1312 : 760,
@@ -1332,20 +1296,7 @@ export default function App() {
         /* 按钮按压回弹 */
         .ant-btn:active { transform: scale(0.97); }
 
-        /* 迁移完成横幅跑马灯（V1.6.4：两份文案无缝循环，hover 暂停） */
-        .mig-marquee { overflow: hidden; white-space: nowrap; padding-right: 44px; }
-        .mig-marquee .mig-track { display: inline-block; animation: mig-scroll 32s linear infinite; }
-        .mig-marquee .mig-track > span { padding-right: 72px; }
-        .mig-marquee:hover .mig-track { animation-play-state: paused; }
-        @keyframes mig-scroll {
-          from { transform: translateX(0); }
-          to { transform: translateX(-50%); }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .mig-marquee { white-space: normal; }
-          .mig-marquee .mig-track { animation: none !important; display: block; }
-          .mig-marquee .mig-dup { display: none; }
-        }
+        /* 迁移完成横幅跑马灯已于 V1.6.5 随横幅退役移除 */
 
         /* 尊重系统减弱动效设置 */
         @media (prefers-reduced-motion: reduce) {
