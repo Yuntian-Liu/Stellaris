@@ -6,8 +6,17 @@ B站对数据中心 IP 的网页抓取一律 412。V1.3.x 走 api.bilibili.com
 JSON 接口绕过；2026-09-16 起 view 接口也被 412（V1.4.1），
 playurl/CDN 仍通 → 元数据改从 m.bilibili.com 移动站页面解析
 （__INITIAL_STATE__ 内嵌完整 viewInfo），playurl 照旧。
+
+V1.6.6（2026-11-29）：风控再升级为 cookie 闸——数据中心 IP
+裸请求（无 cookie）在 view/移动站/www 全线 412 或验证码页，
+住宅 IP 裸请求 view 也返回 -400；但经 x/frontend/finger/spi
+领取匿名设备指纹（buvid3+buvid4）后全部接口恢复正常
+（生产机实测：view code:0 + playurl fnval=16 三路音频 + CDN 200）。
+→ 所有请求统一携带 spi 匿名 cookie（进程内缓存），
+用户的 SESSDATA 追加在同一 Cookie 头里（登录态优先级更高）。
 """
 import json
+import logging
 import re
 import urllib.request
 from pathlib import Path
@@ -33,6 +42,30 @@ _no_redirect_opener = urllib.request.build_opener(
     })()
 )
 
+# spi 匿名设备指纹缓存（V1.6.6；buvid3 官方有效期约一年，进程内缓存即可）
+_ANON_COOKIE: str | None = None
+
+
+def _anon_cookie() -> str:
+    """领 B站匿名设备指纹（buvid3+buvid4）。失败返回空串（按旧行为降级）。"""
+    global _ANON_COOKIE
+    if _ANON_COOKIE is not None:
+        return _ANON_COOKIE
+    try:
+        req = urllib.request.Request(
+            "https://api.bilibili.com/x/frontend/finger/spi",
+            headers={"User-Agent": _UA, "Referer": "https://www.bilibili.com"},
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            d = json.loads(resp.read())
+        _ANON_COOKIE = f"buvid3={d['data']['b_3']}; buvid4={d['data']['b_4']}"
+        # V1.6.6 诊断埋点：领证成功/失败都进日志（随 LOG_BUFFER 导出，排查反爬第一眼）
+        logging.getLogger(__name__).info("[BiliBili] spi 匿名设备指纹已获取")
+    except Exception as e:
+        logging.getLogger(__name__).warning("[BiliBili] spi 匿名设备指纹获取失败: %s", str(e)[:120])
+        _ANON_COOKIE = ""   # 缓存失败结果，避免每个请求都重试 spi
+    return _ANON_COOKIE
+
 
 def is_bilibili_url(url: str) -> bool:
     """是否 B站链接（含 b23.tv 短链）——是则走本模块，否则走 yt-dlp"""
@@ -41,10 +74,14 @@ def is_bilibili_url(url: str) -> bool:
 
 def _open(url: str, sessdata: str | None = None, timeout: int = 30,
           ua: str = _UA):
-    """带浏览器 UA + Referer 发请求；有 SESSDATA 时带上（会员视频/更松风控）"""
+    """带浏览器 UA + Referer + spi 匿名 cookie 发请求（V1.6.6 cookie 闸）；
+    有 SESSDATA 时追加在同一 Cookie 头（会员视频/更松风控）"""
     headers = {"User-Agent": ua, "Referer": "https://www.bilibili.com"}
+    cookie = _anon_cookie()
     if sessdata:
-        headers["Cookie"] = f"SESSDATA={sessdata}"
+        cookie = f"{cookie}; SESSDATA={sessdata}" if cookie else f"SESSDATA={sessdata}"
+    if cookie:
+        headers["Cookie"] = cookie
     req = urllib.request.Request(url, headers=headers)
     return urllib.request.urlopen(req, timeout=timeout)
 
@@ -82,8 +119,11 @@ def resolve_bvid(url: str, sessdata: str | None = None) -> str:
     """从链接提取 BV 号；b23.tv 短链只读 302 的 Location 头（不跟跳 HTML 页）"""
     if "b23.tv" in url:
         headers = {"User-Agent": _UA, "Referer": "https://www.bilibili.com"}
+        cookie = _anon_cookie()
         if sessdata:
-            headers["Cookie"] = f"SESSDATA={sessdata}"
+            cookie = f"{cookie}; SESSDATA={sessdata}" if cookie else f"SESSDATA={sessdata}"
+        if cookie:
+            headers["Cookie"] = cookie
         req = urllib.request.Request(url, headers=headers)
         try:
             resp = _no_redirect_opener.open(req, timeout=30)

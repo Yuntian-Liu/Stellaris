@@ -473,7 +473,14 @@
     "name": "Betelgeuse",
     "level": "patch",
     "date": "2026-11-08",
-    "gist": "小红书 rednote 域名迁移修复（白名单+时长毫秒归一）+ 迁移横幅退役",
+    "gist": "小红书 rednote 域名迁移修复（白名单+时长毫秒归一）+ 迁移横幅退役"
+  },
+  {
+    "v": "V1.6.6",
+    "name": "Betelgeuse",
+    "level": "patch",
+    "date": "2026-11-29",
+    "gist": "B站 cookie 闸热修：spi 匿名设备指纹全链路携带（view/playurl/CDN 恢复）",
     "current": true
   }
 ]

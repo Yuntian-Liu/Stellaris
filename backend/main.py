@@ -177,7 +177,7 @@ async def _periodic_cleanup():
 app = FastAPI(
     title="Stellaris",
     description="Turning voices into words you can read.",
-    version="1.6.5-betelgeuse",
+    version="1.6.6-betelgeuse",
     lifespan=lifespan,
 )
 
