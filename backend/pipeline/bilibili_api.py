@@ -73,10 +73,12 @@ def is_bilibili_url(url: str) -> bool:
 
 
 def _open(url: str, sessdata: str | None = None, timeout: int = 30,
-          ua: str = _UA):
+          ua: str = _UA, range_header: str | None = None):
     """带浏览器 UA + Referer + spi 匿名 cookie 发请求（V1.6.6 cookie 闸）；
     有 SESSDATA 时追加在同一 Cookie 头（会员视频/更松风控）"""
     headers = {"User-Agent": ua, "Referer": "https://www.bilibili.com"}
+    if range_header:
+        headers["Range"] = range_header
     cookie = _anon_cookie()
     if sessdata:
         cookie = f"{cookie}; SESSDATA={sessdata}" if cookie else f"SESSDATA={sessdata}"
@@ -202,17 +204,73 @@ def fetch_audio_url(bvid: str, cid: int, sessdata: str | None = None) -> str:
     return best["baseUrl"]
 
 
+_DOWNLOAD_CHUNK_SIZE = 8 << 20   # 8 MiB：生产实测有限 Range 返回 206，普通/开放范围 GET 403
+_CONTENT_RANGE_RE = re.compile(r"bytes (\d+)-(\d+)/(\d+)")
+
+
 def download_to_file(
     url: str,
     dest: Path,
     sessdata: str | None = None,
     timeout: int = 300,
+    task_id: str | None = None,
 ) -> None:
-    """流式下载 CDN 音频到本地文件（B站 CDN 校验 Referer，必须带头）"""
-    resp = _open(url, sessdata, timeout=timeout)
+    """按有限 Range 分段流式下载 CDN 音频，校验 Content-Range 防残损文件。"""
+    logger = logging.getLogger(__name__)
+    task = task_id or dest.parent.name
+    offset, total, segment = 0, None, 0
     try:
         with open(dest, "wb") as f:
-            while chunk := resp.read(1 << 20):   # 1MB 一块
-                f.write(chunk)
-    finally:
-        resp.close()
+            while total is None or offset < total:
+                segment += 1
+                requested_end = offset + _DOWNLOAD_CHUNK_SIZE - 1
+                if total is not None:
+                    requested_end = min(requested_end, total - 1)
+                try:
+                    resp = _open(
+                        url, sessdata, timeout=timeout,
+                        range_header=f"bytes={offset}-{requested_end}",
+                    )
+                except urllib.error.HTTPError as e:
+                    # 异常原文可能带签名 URL，日志与任务错误只保留状态码
+                    raise RuntimeError(f"B站 CDN 分段请求失败: HTTP {e.code}") from None
+                try:
+                    status = resp.status
+                    content_range = resp.headers.get("Content-Range", "")
+                    match = _CONTENT_RANGE_RE.fullmatch(content_range)
+                    if status != 206 or not match:
+                        raise RuntimeError(
+                            f"B站 CDN 分段响应异常: HTTP {status}，Content-Range "
+                            f"{'缺失' if not content_range else '格式异常'}"
+                        )
+                    start, end, response_total = map(int, match.groups())
+                    if (start != offset or end < start or end > requested_end
+                            or end >= response_total
+                            or (total is not None and response_total != total)):
+                        raise RuntimeError("B站 CDN 分段范围异常")
+                    if total is None:
+                        total = response_total
+
+                    remaining = end - start + 1
+                    while remaining:
+                        chunk = resp.read(min(1 << 20, remaining))
+                        if not chunk:
+                            raise RuntimeError("B站 CDN 分段内容不完整")
+                        f.write(chunk)
+                        remaining -= len(chunk)
+                    offset = end + 1
+                    logger.info(
+                        "[BiliBili] CDN 分段 %d：%d-%d/%d，HTTP %d (task=%s)",
+                        segment, start, end, total, status, task,
+                    )
+                finally:
+                    resp.close()
+        if total is None or offset != total or dest.stat().st_size != total:
+            raise RuntimeError("B站 CDN 下载大小校验失败")
+        logger.info("[BiliBili] CDN 下载完成：%d 字节，%d 段 (task=%s)",
+                    total, segment, task)
+    except Exception as e:
+        dest.unlink(missing_ok=True)
+        logger.warning("[BiliBili] CDN 分段下载失败：%s (task=%s)",
+                       str(e)[:160], task)
+        raise

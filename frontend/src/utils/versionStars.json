@@ -480,7 +480,14 @@
     "name": "Betelgeuse",
     "level": "patch",
     "date": "2026-11-29",
-    "gist": "B站 cookie 闸热修：spi 匿名设备指纹全链路携带（view/playurl/CDN 恢复）",
+    "gist": "B站 cookie 闸热修：spi 匿名设备指纹全链路携带（view/playurl/CDN 恢复）"
+  },
+  {
+    "v": "V1.6.7",
+    "name": "Betelgeuse",
+    "level": "patch",
+    "date": "2026-12-14",
+    "gist": "B站 CDN 分段下载热修：有限 Range + 完整性校验 + 脱敏诊断日志",
     "current": true
   }
 ]

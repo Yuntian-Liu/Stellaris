@@ -152,7 +152,7 @@ def _download_bilibili_via_api(
 
     m4s_path = task_dir / "audio.m4s"
     download_to_file(audio_url, m4s_path, sessdata,
-                     timeout=DOWNLOAD_TIMEOUT_SEC)
+                     timeout=DOWNLOAD_TIMEOUT_SEC, task_id=task_id)
 
     # m4s → mp3（与 extract_audio_from_file 同款参数）
     audio_path = task_dir / "audio.mp3"

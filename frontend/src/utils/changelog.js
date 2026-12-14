@@ -5,7 +5,7 @@
  * ⚠️ 公开文件：不得出现私人信息（姓名/化名/感情相关代称等）
  */
 
-export const APP_VERSION = 'V1.6.6 Betelgeuse'
+export const APP_VERSION = 'V1.6.7 Betelgeuse'
 
 /** 协议版本（用户协议/隐私政策/会员协议最后更新日期，改协议时同步递增；同一天多次修订追加 .2/.3 后缀） */
 export const AGREEMENT_VERSION = '2026-09-29'
@@ -34,6 +34,12 @@ export const CHANGELOG = [
       '幕后：诊断日志覆盖新交互全链路；管理后台成本曲线断线与模型健康误报修复',
     ],
     patches: [
+      {
+        version: 'V1.6.7', date: '2026-12-14',
+        items: [
+          '修复：哔哩哔哩视频显示预估卡后，提交提取却提示 403 的问题，现已恢复正常下载与提取',
+        ],
+      },
       {
         version: 'V1.6.6', date: '2026-11-29',
         items: [
