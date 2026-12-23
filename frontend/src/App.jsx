@@ -1298,6 +1298,87 @@ export default function App() {
 
         /* 迁移完成横幅跑马灯已于 V1.6.5 随横幅退役移除 */
 
+        /* Babel 正式模型与首月优惠（V1.6.8） */
+        .babel-promo-card__dates > div {
+          display: flex;
+          gap: 8px;
+          align-items: baseline;
+        }
+        .babel-promo-card__dates > div > span {
+          flex: 0 0 auto;
+          color: #8b84a0;
+          font-size: 11px;
+        }
+        .babel-promo-card__note { margin-top: 3px; }
+        .babel-model-label {
+          color: #172a88 !important;
+          font-weight: 650 !important;
+        }
+        .babel-model-mult {
+          margin-left: auto;
+          color: #6d28d9;
+          font-family: 'JetBrains Mono', ui-monospace, monospace;
+          font-size: 11px;
+          font-weight: 650;
+        }
+        .babel-modal-hero {
+          margin-bottom: 14px;
+          padding-bottom: 12px;
+          border-bottom: 1px solid #eceae6;
+        }
+        .babel-modal-eyebrow {
+          margin-bottom: 5px;
+          color: #8b6d3f;
+          font-family: 'JetBrains Mono', ui-monospace, monospace;
+          font-size: 9px;
+          letter-spacing: .12em;
+        }
+        .babel-modal-hero > b {
+          display: block;
+          color: #172a88;
+          font-size: 17px;
+          line-height: 1.5;
+        }
+        .babel-modal-subtitle {
+          margin-top: 2px;
+          color: #858793;
+          font-size: 11px;
+        }
+        .babel-promo-card {
+          margin: 12px 0;
+          padding: 12px 14px;
+          border: 1px solid #ddd6fe;
+          border-radius: 10px;
+          background: linear-gradient(135deg, #f5f3ff 0%, #eef2ff 100%);
+        }
+        .babel-promo-card__title {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          color: #6d28d9;
+          font-size: 13px;
+          font-weight: 650;
+        }
+        .babel-promo-card__badge {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 2px 8px;
+          border-radius: 6px;
+          background: #6d28d9;
+          color: #fff;
+          font-family: 'Cormorant Garamond', Georgia, serif;
+          font-size: 20px;
+          line-height: 1.2;
+          font-weight: 600;
+        }
+        .babel-promo-card__dates {
+          margin-top: 5px;
+          color: #4c3a78;
+          font-size: 12px;
+          line-height: 1.7;
+        }
+
         /* 尊重系统减弱动效设置 */
         @media (prefers-reduced-motion: reduce) {
           .page-enter, .estimate-enter, .check-pop,

@@ -177,7 +177,7 @@ async def _periodic_cleanup():
 app = FastAPI(
     title="Stellaris",
     description="Turning voices into words you can read.",
-    version="1.6.7-betelgeuse",
+    version="1.6.8-betelgeuse",
     lifespan=lifespan,
 )
 
@@ -282,13 +282,17 @@ async def get_public_config():
 async def list_asr_models():
     """用户可选识别模型清单（V1.5.0；前端选择卡纯数据驱动渲染，匿名也返回——前端据此置灰 beta）。
     数据源为 asr_models 常量模块；以后清单挪 DB（管理后台 CRUD）时本端点只换数据源，前端零改动。"""
-    from pipeline.asr_models import ASR_MODELS, DEFAULT_ASR_KEY
+    from pipeline.asr_models import ASR_MODELS, DEFAULT_ASR_KEY, get_asr_choice
     return {
         "default": DEFAULT_ASR_KEY,
         "models": [
-            {"key": m["key"], "label": m["label"], "desc": m["desc"],
-             "languages": m["languages"], "multiplier": m["multiplier"], "beta": m["beta"],
-             "supports_diarization": bool(m.get("supports_diarization"))}
+            (lambda m: {
+                "key": m["key"], "label": m["label"], "desc": m["desc"],
+                "languages": m["languages"], "multiplier": m["multiplier"], "beta": m["beta"],
+                "promo_active": m["promo_active"], "promo_start": m["promo_start"],
+                "promo_end": m["promo_end"],
+                "supports_diarization": bool(m.get("supports_diarization")),
+            })(get_asr_choice(m["key"], is_logged_in=True))
             for m in ASR_MODELS.values()
         ],
     }
@@ -403,7 +407,7 @@ async def submit_task(
     if not check_disk_space():
         raise HTTPException(status_code=503, detail="磁盘空间不足，请稍后重试")
 
-    # 识别模型选择（V1.5.0）：非法 key / 匿名选 beta → 400
+    # 识别模型选择（V1.6.8）：非法 key / 已下线 Echo → 400；正式 Babel 匿名也可用
     from pipeline.asr_models import get_asr_choice
     try:
         asr_choice = get_asr_choice(request.asr_model, is_logged_in=bool(current_user))
@@ -413,20 +417,22 @@ async def submit_task(
     if request.diarize and not asr_choice.get("supports_diarization"):
         raise HTTPException(status_code=400, detail="当前模型不支持区分说话人")
 
-    # 计费：分钟余量检查（不扣费，成功后结算；按所选模型倍率放大预估）
+    # 计费：服务端统一计算实际计费分钟，预检保留 1.2 倍安全余量
+    from pipeline.asr_models import charge_minutes
     import math
     est_minutes = request.est_minutes or 0
+    billable_minutes = charge_minutes(est_minutes, asr_choice)
     if current_user:
         try:
             await check_minutes(current_user.uid,
-                                math.ceil(est_minutes * asr_choice["multiplier"] * 1.2))
+                                math.ceil(billable_minutes * 1.2))
         except InsufficientError as e:
             raise HTTPException(status_code=403, detail=e.detail)
     else:
-        # 匿名：按 IP 走每日体验额度（预估即预占，防刷）
+        # 匿名：预占与失败退款也使用同一 billable_minutes
         try:
             await check_and_consume_anon(
-                get_client_ip(req), max(1, est_minutes),  # P1-12
+                get_client_ip(req), billable_minutes,
             )
         except InsufficientError as e:
             raise HTTPException(status_code=403, detail=e.detail)
@@ -445,6 +451,7 @@ async def submit_task(
         "owner_uid": current_user.uid if current_user else None,
         "owner_ip": get_client_ip(req),  # P1-12 R3：匿名失败退还预占额度用
         "est_minutes": est_minutes,
+        "billable_minutes": billable_minutes,
         "skip_segment": request.skip_segment,
         "asr_model": asr_choice["key"],
         "diarize": bool(request.diarize),
@@ -518,7 +525,7 @@ async def upload_file(
     est_minutes = max(1, math.ceil(duration / 60))
     ip = get_client_ip(req)  # P1-12
 
-    # 识别模型选择（V1.5.0，与 submit 对齐；非法 key / 匿名选 beta → 400，清理已落盘文件）
+    # 识别模型选择（V1.6.8，与 submit 对齐；非法 key / 已下线 Echo → 400 并清理已落盘文件）
     from pipeline.asr_models import get_asr_choice
     try:
         asr_choice = get_asr_choice(asr_model, is_logged_in=bool(current_user))
@@ -530,13 +537,15 @@ async def upload_file(
         cleanup_temp_files(task_id)
         raise HTTPException(status_code=400, detail="当前模型不支持区分说话人")
 
-    # 预检/预占（与 submit 对齐：登录预检不扣、按所选模型倍率 ×1.2 冗余；匿名预估即预占防刷）
+    # 预检/预占（与 submit 共用服务端计费分钟；匿名预占与失败退款保持一致）
+    from pipeline.asr_models import charge_minutes
+    billable_minutes = charge_minutes(est_minutes, asr_choice)
     try:
         if current_user:
             await check_minutes(current_user.uid,
-                                math.ceil(est_minutes * asr_choice["multiplier"] * 1.2))
+                                math.ceil(billable_minutes * 1.2))
         else:
-            await check_and_consume_anon(ip, est_minutes)
+            await check_and_consume_anon(ip, billable_minutes)
     except InsufficientError as e:
         cleanup_temp_files(task_id)   # 额度不足，清理已落盘文件防恶意堆积
         raise HTTPException(status_code=403, detail=e.detail)
@@ -551,7 +560,8 @@ async def upload_file(
         "source_platform": platform_label(None),
         "owner_uid": current_user.uid if current_user else None,
         "owner_ip": ip,                # 匿名失败退还预占额度用（与 submit 一致）
-        "est_minutes": est_minutes,    # 管线结算扣费用（此前缺失 → 登录用户分钟白送）
+        "est_minutes": est_minutes,    # 原始时长（展示与历史记录）
+        "billable_minutes": billable_minutes,
         "asr_model": asr_choice["key"],
         "diarize": bool(diarize),
     }
@@ -2559,14 +2569,19 @@ def _run_pipeline_sync(
 
         # ⑧ 计费结算（成功后；分钟按预估时长 × 所选模型倍率，分段按实际 usage）
         # V1.5.0：命中 CC 字幕（未走 ASR）退回 1x 倍率——用户为没发生的识别付溢价不公道
-        from pipeline.asr_models import ASR_MODELS, DEFAULT_ASR_KEY
+        from pipeline.asr_models import ASR_MODELS, DEFAULT_ASR_KEY, charge_minutes
         asr_choice = ASR_MODELS.get(asr_key or "") or ASR_MODELS[DEFAULT_ASR_KEY]
-        mult = 1 if subtitle_source == "cc_subtitle" else asr_choice["multiplier"]
+        billable_minutes = task.get("billable_minutes")
+        if billable_minutes is None:
+            billable_minutes = charge_minutes(task.get("est_minutes") or 0, asr_choice)
+        if subtitle_source == "cc_subtitle":
+            billable_minutes = charge_minutes(task.get("est_minutes") or 0,
+                                              {**asr_choice, "multiplier": 1})
         seg_tokens = seg_usage["prompt_tokens"] + seg_usage["completion_tokens"]
         task["actual_seg_tokens"] = seg_tokens   # 实际分段 tokens（前端"有理有据"展示）
         task["actual_chars"] = len(raw_text)      # 实际转写字数
         if task.get("owner_uid"):
-            _settle_billing_sync(task["owner_uid"], (task.get("est_minutes") or 0) * mult,
+            _settle_billing_sync(task["owner_uid"], billable_minutes,
                                  seg_tokens, task_id, seg_usage=seg_usage,
                                  asr_choice=asr_choice, asr_usage=asr_usage)
             # 历史记录（未登录不记）
@@ -2613,10 +2628,10 @@ def _run_pipeline_sync(
         cleanup_temp_files(task_id)
         # R3：匿名任务失败退还预占的当日体验额度（upload 管线无预占，见 fix_prompt 出入 1）
         task = tasks.get(task_id) or {}
-        if not task.get("owner_uid") and task.get("est_minutes"):
+        if not task.get("owner_uid") and task.get("billable_minutes"):
             try:
                 asyncio.run(refund_anon_minutes(
-                    task.get("owner_ip", "unknown"), task["est_minutes"],
+                    task.get("owner_ip", "unknown"), task["billable_minutes"],
                 ))
             except Exception as re:
                 logger.warning("[Billing] 匿名额度退还失败(不影响主流程): %s", re)
@@ -2711,14 +2726,16 @@ def _run_pipeline_from_file_sync(
         )
 
         # ⑦ 计费结算（成功后；分钟按预估时长 × 所选模型倍率——上传路径必经 ASR，无 CC 回退）
-        from pipeline.asr_models import ASR_MODELS, DEFAULT_ASR_KEY
+        from pipeline.asr_models import ASR_MODELS, DEFAULT_ASR_KEY, charge_minutes
         asr_choice = ASR_MODELS.get(asr_key or "") or ASR_MODELS[DEFAULT_ASR_KEY]
+        billable_minutes = task.get("billable_minutes")
+        if billable_minutes is None:
+            billable_minutes = charge_minutes(task.get("est_minutes") or 0, asr_choice)
         seg_tokens = seg_usage["prompt_tokens"] + seg_usage["completion_tokens"]
         task["actual_seg_tokens"] = seg_tokens   # 实际分段 tokens（前端"有理有据"展示）
         task["actual_chars"] = len(raw_text)      # 实际转写字数
         if task.get("owner_uid"):
-            _settle_billing_sync(task["owner_uid"],
-                                 (task.get("est_minutes") or 0) * asr_choice["multiplier"],
+            _settle_billing_sync(task["owner_uid"], billable_minutes,
                                  seg_tokens, task_id, seg_usage=seg_usage,
                                  asr_choice=asr_choice, asr_usage=asr_usage)
             # 历史记录（未登录不记）
@@ -2763,10 +2780,10 @@ def _run_pipeline_from_file_sync(
         cleanup_temp_files(task_id)
         # R3：匿名任务失败退还预占的当日体验额度（与 submit 管线一致）
         task = tasks.get(task_id) or {}
-        if not task.get("owner_uid") and task.get("est_minutes"):
+        if not task.get("owner_uid") and task.get("billable_minutes"):
             try:
                 asyncio.run(refund_anon_minutes(
-                    task.get("owner_ip", "unknown"), task["est_minutes"],
+                    task.get("owner_ip", "unknown"), task["billable_minutes"],
                 ))
             except Exception as re:
                 logger.warning("[Billing] 匿名额度退还失败(不影响主流程): %s", re)

@@ -50,11 +50,11 @@ def _active_asr_model() -> str:
     return get_asr_model()
 
 
-# ===== 统一入口（V1.5.0 多模型）=====
+# ===== 统一入口（V1.5.0 多模型 / V1.6.8 Babel 默认）=====
 
 def transcribe(audio_path: Path, task_id: str, asr_key: str | None = None,
                diarize: bool = False) -> dict:
-    """ASR 统一入口：按目录分发到引擎适配器。asr_key 非法/为空 → 默认 mimo（行为不变）。
+    """ASR 统一入口：按目录分发到引擎适配器。asr_key 为空 → 默认 Babel（V1.6.8）。
     diarize=True 仅 qwen 引擎支持（其他引擎静默忽略）。
     返回 {segments, full_text, source, asr_usage}；asr_usage 仅 token 计费引擎（qwen）有值，
     供管线结算时算真实成本（路线 1：用户按 时长×倍率 扣分钟，token 只记账）。
@@ -68,7 +68,7 @@ def transcribe(audio_path: Path, task_id: str, asr_key: str | None = None,
     return result
 
 
-# ===== Qwen Audio 引擎（V1.5.0 beta；DashScope HTTP + SSE 逐句时间戳）=====
+# ===== Qwen Audio 引擎（V1.5.0 引入；DashScope HTTP + SSE 逐句时间戳）=====
 
 QWEN_CHUNK_SEC = 180          # 单次调用 ≤5min，取 180s 留足余量
 _QWEN_CTX_MAX_CHARS = 400     # 上下文增强：每轮上下文文本总长度上限（官方文档）

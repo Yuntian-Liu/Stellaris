@@ -9,6 +9,7 @@
  * MD 导出状态机：idle → generating → ready（或 failed）
  */
 import { useState, useEffect, useRef } from 'react'
+import BrandEntityFooter from '../components/BrandEntityFooter'
 import {
   Typography, Button, Space, Tag,
   message, Spin, Popconfirm, Modal, Tooltip,
@@ -697,6 +698,7 @@ function FooterSignature() {
       <Text className="font-caption" style={{ color: 'var(--hairline-strong)' }}>
         Stellaris · Made with care
       </Text>
+      <BrandEntityFooter />
     </div>
   )
 }

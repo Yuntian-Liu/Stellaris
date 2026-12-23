@@ -57,3 +57,6 @@ tech-report/
 .zcode/
 MIGRATION_RUNBOOK.md
 SERVER_OPS.md
+
+# ===== Future project design docs (not in release SOP yet) =====
+PASSPORT/

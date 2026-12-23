@@ -487,7 +487,14 @@
     "name": "Betelgeuse",
     "level": "patch",
     "date": "2026-12-14",
-    "gist": "B站 CDN 分段下载热修：有限 Range + 完整性校验 + 脱敏诊断日志",
+    "gist": "B站 CDN 分段下载热修：有限 Range + 完整性校验 + 脱敏诊断日志"
+  },
+  {
+    "v": "V1.6.8",
+    "name": "Betelgeuse",
+    "level": "patch",
+    "date": "2026-12-23",
+    "gist": "Babel 正式默认模型（31 语种）+ 首月 0.8x 分钟额度 + 企业主体升级",
     "current": true
   }
 ]

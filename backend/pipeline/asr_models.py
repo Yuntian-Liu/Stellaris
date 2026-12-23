@@ -1,60 +1,65 @@
 """
-用户可选 ASR 模型目录（V1.5.0）
+用户可选 ASR 模型目录与计费规则（V1.6.8）
 
-设计定稿（与碳碳对齐 2026-09-29）：
-- 常量起步。/api/asr/models 端点从本模块取数，前端选择卡纯数据驱动渲染——
-  以后清单挪 DB（管理后台 CRUD）时只需替换本模块数据源，前端零改动。
-- 与 model_store（管理后台"全局唯一生效"切换）是两个维度，互不干扰：
-  model_store 管 mimo 引擎内部用哪个模型名；本目录管用户按任务选哪个引擎。
-- 计费路线 1：用户侧按 时长×multiplier 扣分钟额度；token usage 仅记真实成本。
-- 密钥永远只在环境变量（DASHSCOPE_API_KEY 等），本目录不含任何敏感信息。
-
-pricing 计价模式：
-- per_hour：成本 = 分钟/60 × price_per_hour（mimo，与 consume_minutes 原逻辑一致）
-- per_token：成本 = (input_tokens×input + output_tokens×output) / 1e6（qwen，管线按实际
-  usage 算好 cost_yuan 传给 consume_minutes 记账）
+- Babel 自 2026-12-24 起转为正式默认模型；Echo 仅从用户目录下线，
+  底层 Mimo 实现与历史账单不变。
+- 倍率常态为 1x。首月优惠窗口为 [2026-12-24 04:00, 2027-01-24 04:00)，
+  按 0.8x 分钟额度并向下取整；窗口外恢复 1x。
+- 用户侧分钟按 时长×multiplier 扣费；token usage 仅记真实成本。
+- 密钥永远只在环境变量，本目录不含敏感信息。
 """
+import math
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
-# ===== 可选模型目录 =====
-# label/desc/languages 是用户可见文案（V1.5.0 起对外匿名化：艺名制，不暴露厂商与真实模型名；
-# 真实模型名只在 model_name 字段，进后端流水和 admin 后台，用户不可见）
 ASR_MODELS = {
-    "mimo": {
-        "key": "mimo",
-        "label": "Echo · 回声",
-        "engine": "mimo_chat",          # asr.py 适配器标识
-        "multiplier": 1,                 # 分钟倍率（用户侧扣费 = 时长 × 倍率）
-        "beta": False,
-        "languages": "中文 / 英文",
-        "desc": "默认模型，稳定可靠，适合中文和英文内容",
-        "pricing": {"mode": "per_hour"},
-    },
     "qwen3.1": {
         "key": "qwen3.1",
         "label": "Babel · 巴别",
         "engine": "qwen_audio_sync",
-        "multiplier": 2,
-        "beta": True,
+        "beta": False,
         "languages": "中 / 英 / 日 / 韩等 31 种语言自动识别",
-        "desc": "多语言内测模型，识别更多语种；beta 阶段可能转写不准或异常",
-        "supports_diarization": True,   # 说话人分离（Step 2；仅 qwen-audio-3.1-asr-flash 支持）
-        # 价签按生产地域（新加坡/国际站）；北京地域为 0.8/2.7，本地开发的成本记账会略低，无碍
-        "pricing": {"mode": "per_token", "input": 1.094, "output": 3.427},  # 元/百万 tokens
+        "desc": "正式默认模型，识别更准确、处理更快，支持多语言与说话人分离",
+        "supports_diarization": True,
+        "pricing": {"mode": "per_token", "input": 1.094, "output": 3.427},
         "model_name": "qwen-audio-3.1-asr-flash",
     },
 }
 
-DEFAULT_ASR_KEY = "mimo"
+DEFAULT_ASR_KEY = "qwen3.1"
+_PROMO_START = datetime(2026, 12, 24, 4, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
+_PROMO_END = datetime(2027, 1, 24, 4, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
+
+
+def babel_promo_active(now: datetime | None = None) -> bool:
+    now = now or datetime.now(ZoneInfo("Asia/Shanghai"))
+    return _PROMO_START <= now < _PROMO_END
 
 
 def get_asr_choice(key: str | None, is_logged_in: bool) -> dict:
-    """校验并返回用户选择的模型配置。
-    None/空 → 默认模型；非法 key、匿名选 beta → ValueError（路由层转 400）。"""
+    """返回带当前倍率和优惠状态的模型配置。匿名也可使用正式默认 Babel。"""
     if not key:
-        return ASR_MODELS[DEFAULT_ASR_KEY]
-    choice = ASR_MODELS.get(key)
-    if choice is None:
-        raise ValueError(f"未知的识别模型：{key}")
-    if choice["beta"] and not is_logged_in:
-        raise ValueError("多语言内测模型仅限登录用户使用")
+        choice = ASR_MODELS[DEFAULT_ASR_KEY]
+    else:
+        choice = ASR_MODELS.get(key)
+        if choice is None:
+            if key == "mimo":
+                raise ValueError("Echo · 回声已于 2026-12-24 下线，请使用 Babel · 巴别")
+            raise ValueError(f"未知的识别模型：{key}")
+    choice = dict(choice)
+    active = babel_promo_active()
+    choice.update({
+        "multiplier": 0.8 if active else 1,
+        "promo_active": active,
+        "promo_start": "2026-12-24 04:00",
+        "promo_end": "2027-01-24 04:00",
+    })
     return choice
+
+
+def charge_minutes(duration_minutes: int, choice: dict) -> int:
+    """服务端最终计费分钟：优惠期向下取整，常态向上取整，最低 1 分钟。"""
+    raw = duration_minutes * choice["multiplier"]
+    if choice["multiplier"] < 1:
+        return max(1, math.floor(raw))
+    return max(1, math.ceil(raw))

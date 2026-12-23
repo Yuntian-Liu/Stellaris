@@ -38,6 +38,7 @@ import StarMapView from '../components/StarMapView'
 import { tierMeta } from '../utils/tier'
 import { avatarUrl } from '../utils/avatar'
 import { APP_VERSION, CHANGELOG } from '../utils/changelog'
+import BrandEntityFooter from '../components/BrandEntityFooter'
 
 
 /** 每日星语（按日期轮换，同一天所有人看到同一句） */
@@ -520,6 +521,9 @@ export default function SettingsView({ onBack, onOpenHistory }) {
           <LogoutOutlined />退出登录
         </div>
       </SectionCard>
+
+      {/* 设置页底部企业落款 */}
+      <BrandEntityFooter />
 
       {/* ── 弹窗群 ── */}
       <AgreementModal open={agreementOpen} type={agreementType} onClose={() => setAgreementOpen(false)} />
@@ -1085,7 +1089,7 @@ function OpenSourceModal({ open, onClose }) {
           </div>
         </a>
 
-        {/* 开发者 */}
+        {/* 开发者（居中：保留独立创作署名） */}
         <div style={{
           display: 'flex', alignItems: 'center', gap: 12,
           padding: '12px 16px',
@@ -1107,6 +1111,35 @@ function OpenSourceModal({ open, onClose }) {
           >
             主页 →
           </a>
+        </div>
+
+        {/* 企业主体（置底：小 Logo + 出品运营；认证样式仅表达企业归属） */}
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 11,
+          padding: '12px 16px',
+          background: '#f4f7ff',
+          border: '1px solid #dce4ff',
+          borderRadius: 'var(--r-card)',
+          marginBottom: 14,
+        }}>
+          <img
+            src="/brand/ytunx-horizontal.svg"
+            alt="YTUNX 优云星"
+            style={{ width: 128, height: 'auto', display: 'block', flexShrink: 0 }}
+          />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 650, fontSize: 13, color: '#172a88', lineHeight: 1.5 }}>北京优云星互联网科技中心</div>
+            <div style={{ fontSize: 11.5, color: 'var(--mute)', marginTop: 2 }}>出品与运营</div>
+          </div>
+          <span style={{
+            display: 'inline-flex', alignItems: 'center', gap: 3,
+            flexShrink: 0,
+            padding: '3px 8px', borderRadius: 999,
+            background: '#172a88', color: '#fff',
+            fontSize: 10.5, fontWeight: 600,
+          }}>
+            <SafetyCertificateOutlined style={{ fontSize: 11 }} /> 企业主体
+          </span>
         </div>
 
         {/* MIT 许可 */}
@@ -1158,6 +1191,21 @@ function OpenSourceModal({ open, onClose }) {
               <span style={{ color: 'var(--mute)' }}>{desc}</span>
             </div>
           ))}
+        </div>
+
+        {/* 页面底部企业落款：小 Logo + 出品运营（不抢主体内容） */}
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 8,
+          marginTop: 16, paddingTop: 12,
+          borderTop: '1px solid var(--hairline)',
+          color: 'var(--mute)', fontSize: 11,
+        }}>
+          <img
+            src="/brand/ytunx-horizontal.svg"
+            alt="YTUNX 优云星"
+            style={{ width: 72, height: 'auto', flexShrink: 0 }}
+          />
+          <span>北京优云星互联网科技中心 · 出品与运营</span>
         </div>
       </div>
     </Modal>

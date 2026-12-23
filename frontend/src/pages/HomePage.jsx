@@ -19,6 +19,7 @@ import {
   LoadingOutlined, TeamOutlined,
 } from '@ant-design/icons'
 import { ArrowRight } from 'lucide-react'
+import BrandEntityFooter from '../components/BrandEntityFooter'
 import api from '../hooks/api'
 import { clientLog } from '../utils/clientLog'
 import useClipboardLink from '../hooks/useClipboardLink'
@@ -77,10 +78,10 @@ export default function HomePage({ onSubmit, onNeedAuth }) {
   const [poem] = useState(() => STAR_POEMS[Math.floor(Date.now() / 86400000) % STAR_POEMS.length])
   const [groupOpen, setGroupOpen] = useState(false)   // 页脚用户交流群二维码弹层
 
-  // ── V1.5.0：识别模型选择（目录数据驱动渲染；beta 需登录 + 首次风险确认）──
+  // ── V1.6.8：Babel 正式默认模型 + 首月优惠说明 ──
   const [asrCatalog, setAsrCatalog] = useState(null)    // { default, models[] }，拉取失败=无选择卡
   const [asrModelKey, setAsrModelKey] = useState(null)
-  const [betaConfirmFor, setBetaConfirmFor] = useState(null)  // 'link' | 'upload'（待确认的提交）
+  const [betaConfirmFor, setBetaConfirmFor] = useState(null)  // 'link' | 'upload' | 'info'（正式版说明）
   const [betaChecked, setBetaChecked] = useState(false)
 
   useEffect(() => {
@@ -91,12 +92,15 @@ export default function HomePage({ onSubmit, onNeedAuth }) {
 
   const selectedAsr = asrCatalog?.models?.find(m => m.key === asrModelKey) || null
   const asrMult = selectedAsr?.multiplier || 1
-  // beta 首次确认：本机已接受过风险说明则直接提交
-  const needBetaConfirm = !!selectedAsr?.beta && !localStorage.getItem('asr_beta_accepted_v1')
-  // ⓘ 说明弹窗展示对象：info 模式未选中 beta 时回落到目录里的 beta 模型（保证文案不错位）
-  const betaModalModel = betaConfirmFor === 'info'
-    ? (asrCatalog?.models?.find(m => m.beta) || selectedAsr)
-    : selectedAsr
+  // 正式版说明仅首次展示一次；ⓘ 随时重看
+  const needBetaConfirm = selectedAsr?.key === 'qwen3.1' && !localStorage.getItem('asr_babel_official_v1')
+  // ⓘ 说明弹窗展示对象：始终取当前 Babel 模型（V1.6.8 已去掉 beta）
+  const betaModalModel = selectedAsr
+  const chargePreview = (() => {
+    if (!estimateData) return 0
+    const raw = estimateData.est_minutes * asrMult
+    return asrMult < 1 ? Math.max(1, Math.floor(raw)) : Math.max(1, Math.ceil(raw))
+  })()
 
   // ── V1.5.0 Step2：说话人分离开关（仅支持该能力的模型显示；首开弹确认，localStorage 记住）──
   const [diarizeOn, setDiarizeOn] = useState(false)
@@ -105,8 +109,8 @@ export default function HomePage({ onSubmit, onNeedAuth }) {
 
   const handleAsrChange = (key) => {
     setAsrModelKey(key)
-    clientLog.add('ui', `选择识别模型: ${key}`)
     const m = asrCatalog?.models?.find(x => x.key === key)
+    clientLog.add('ui', `选择识别模型: ${key} · ${m?.multiplier || 1}x${m?.promo_active ? ' · 首月优惠' : ''}`)
     if (!m?.supports_diarization) setDiarizeOn(false)   // 切到不支持的模型时自动收起
   }
   const handleDiarizeToggle = () => {
@@ -184,11 +188,11 @@ export default function HomePage({ onSubmit, onNeedAuth }) {
     }
   }
 
-  // 第二步：确认后真正提交任务（beta 模型首次使用先过风险确认弹窗）
+  // 第二步：确认后真正提交任务（Babel 正式版首次使用先展示优惠说明）
   const handleConfirmSubmit = () => {
     if (needBetaConfirm) {
       setBetaChecked(false); setBetaConfirmFor('link')
-      clientLog.add('ui', `beta 模型(${selectedAsr?.key})首次提交 → 弹风险确认`)
+      clientLog.add('ui', `Babel 正式版首次使用 → 弹优惠说明`)
       return
     }
     doSubmitLink()
@@ -298,7 +302,7 @@ export default function HomePage({ onSubmit, onNeedAuth }) {
     clientLog.add('ui', `上传文件已选: ${(file.name.split('.').pop() || '?').toLowerCase()} · ${(file.size / 1048576).toFixed(1)}MB · ${Math.round(durationSec)}s`)
   }
 
-  // 第二步：确认后才真正上传（beta 模型首次使用先过风险确认弹窗）
+  // 第二步：确认后才真正上传（Babel 正式版首次使用先展示优惠说明）
   const handleConfirmUpload = () => {
     if (!uploadEstimate?.file) return
     if (needBetaConfirm) { setBetaChecked(false); setBetaConfirmFor('upload'); return }
@@ -471,14 +475,14 @@ export default function HomePage({ onSubmit, onNeedAuth }) {
                   value={`约 ${formatNumber(estimateData.est_llm_tokens)} tokens`}
                   tooltip="语义分段由 LLM 完成，按输入 + 输出 tokens 计量"
                 />
-                {/* 计费消耗行（V0.7.0；V1.5.0 起随所选模型倍率换算；说话人分离开启时不做智能整理、量子波 0） */}
+                {/* 计费消耗行：倍率与取整结果由当前 Babel 配置决定（V1.6.8） */}
                 <EstimateRow
                   icon={<ClockCircleOutlined />}
                   label="本次消耗"
-                  value={asrMult > 1
-                    ? `${estimateData.est_minutes} × ${asrMult} = ${estimateData.est_minutes * asrMult} 分钟 + ${diarizeOn ? 0 : estimateData.est_quantum} 量子波`
+                  value={asrMult !== 1
+                    ? `${estimateData.est_minutes} × ${asrMult} = ${chargePreview} 分钟 + ${diarizeOn ? 0 : estimateData.est_quantum} 量子波`
                     : `${estimateData.est_minutes} 分钟 + ${diarizeOn ? 0 : estimateData.est_quantum} 量子波`}
-                  tooltip={`分钟用于语音转写，量子波用于智能分段；结算按实际用量，零头不到四成免单${asrMult > 1 ? `；当前所选模型按 ${asrMult} 倍分钟计` : ''}${diarizeOn ? '；已开启区分说话人，不进行智能整理，量子波不消耗' : ''}`}
+                  tooltip={`分钟用于语音转写，量子波用于智能分段；结算按实际用量，零头不到四成免单${asrMult !== 1 ? `；当前按 ${asrMult} 倍分钟计` : ''}${diarizeOn ? '；已开启区分说话人，不进行智能整理，量子波不消耗' : ''}`}
                 />
                 {estimateData.minutes_left && (() => {
                   // 周期值为 null = 该周期不限（如 Stella 日/周），只在有上限的周期里取最小
@@ -495,7 +499,7 @@ export default function HomePage({ onSubmit, onNeedAuth }) {
                 {/* 积分系统上线后，在此处追加「预计消耗积分」行 */}
               </div>
 
-              {/* V1.5.0：识别模型选择（目录数据驱动；匿名置灰 beta 卡引导登录） */}
+              {/* V1.6.8：Babel 正式默认模型与优惠信息 */}
               <AsrModelPicker
                 catalog={asrCatalog}
                 value={asrModelKey}
@@ -795,25 +799,38 @@ export default function HomePage({ onSubmit, onNeedAuth }) {
           </Popover>
         </Tag>
       </div>
+
+      {/* 首页页脚企业落款 */}
+      <BrandEntityFooter />
       <GroupQrModal open={groupOpen} onClose={() => setGroupOpen(false)} />
 
-      {/* ── beta 模型风险弹窗（V1.5.0）：confirm 模式=首次使用必弹（勾选才放行，localStorage 记住）；
-          info 模式=选择卡 ⓘ 图标随时重看（只读，不拦截）── */}
+      {/* ── Babel 正式版与首月优惠说明（V1.6.8）：首次使用提示一次，ⓘ 随时重看 ── */}
       <Modal
         open={!!betaConfirmFor}
         onCancel={() => setBetaConfirmFor(null)}
         width={420}
         centered
-        title={<span className="font-display">{betaConfirmFor === 'info' ? '内测模型说明' : '使用内测模型前，请确认'}</span>}
+        title={<span className="font-display">Babel 正式版与首月优惠</span>}
         footer={null}
       >
         <div className="font-body" style={{ fontSize: 13, color: 'var(--body)', lineHeight: 1.8, marginBottom: 14 }}>
-          <b>{betaModalModel?.label}</b> 处于 beta 内测阶段：
+          <div className="babel-modal-hero">
+            <div className="babel-modal-eyebrow">BABEL · OFFICIAL</div>
+            <b>{betaModalModel?.label}</b>
+            <div className="babel-modal-subtitle">正式默认模型</div>
+          </div>
           <ul style={{ paddingLeft: 18, margin: '8px 0' }}>
-            <li>转写准确度可能不如默认模型稳定</li>
-            <li>可能出现转写异常或失败（失败不扣费）</li>
-            <li>按 {betaModalModel?.multiplier || 1} 倍分钟额度计费</li>
+            <li>支持中 / 英 / 日 / 韩等 31 种语言自动识别</li>
+            <li>正常按 {betaModalModel?.multiplier || 1} 倍分钟额度计费</li>
           </ul>
+          <div className="babel-promo-card">
+            <div className="babel-promo-card__title"><span className="babel-promo-card__badge">0.8×</span> 首月限时优惠</div>
+            <div className="babel-promo-card__dates">
+              <div><span>开始</span><strong>2026-12-24 04:00</strong></div>
+              <div><span>结束</span><strong>2027-01-24 04:00</strong></div>
+              <div className="babel-promo-card__note">之后恢复 1 倍分钟额度</div>
+            </div>
+          </div>
           {betaConfirmFor !== 'info' && (
             <label style={{ display: 'flex', alignItems: 'flex-start', gap: 6, cursor: 'pointer', userSelect: 'none' }}>
               <input
@@ -822,8 +839,7 @@ export default function HomePage({ onSubmit, onNeedAuth }) {
                 onChange={e => setBetaChecked(e.target.checked)}
                 style={{ marginTop: 4 }}
               />
-              {/* 风险确认句整句标红：弹窗内唯一的强调色（碳碳定稿） */}
-              <span style={{ color: 'var(--error)', fontWeight: 500 }}>我已理解内测模型的上述风险，仍要使用</span>
+              <span style={{ color: 'var(--accent)', fontWeight: 500 }}>我已了解正式版与首月优惠信息</span>
             </label>
           )}
         </div>
@@ -837,8 +853,8 @@ export default function HomePage({ onSubmit, onNeedAuth }) {
               type="primary"
               disabled={!betaChecked}
               onClick={() => {
-                localStorage.setItem('asr_beta_accepted_v1', '1')
-                clientLog.add('ui', `beta 模型(${selectedAsr?.key})风险确认已通过`)
+                localStorage.setItem('asr_babel_official_v1', '1')
+                clientLog.add('ui', `Babel 正式版与优惠说明已确认`)
                 const act = betaConfirmFor
                 setBetaConfirmFor(null)
                 if (act === 'link') doSubmitLink()
@@ -1026,7 +1042,7 @@ export default function HomePage({ onSubmit, onNeedAuth }) {
   )
 }
 
-/* ── 子组件：识别模型选择卡（V1.5.0，目录数据驱动渲染；匿名置灰 beta 卡引导登录）── */
+/* ── 子组件：识别模型选择卡（V1.6.8，正式默认模型与优惠信息）── */
 function AsrModelPicker({ catalog, value, onChange, isLoggedIn, onNeedAuth, onBetaInfo,
                           diarizeOn, onDiarizeToggle, onDiarizeInfo }) {
   if (!catalog?.models?.length) return null
@@ -1038,43 +1054,35 @@ function AsrModelPicker({ catalog, value, onChange, isLoggedIn, onNeedAuth, onBe
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {catalog.models.map(m => {
-          const locked = m.beta && !isLoggedIn
           const active = value === m.key
           return (
             <div
               key={m.key}
-              onClick={() => locked ? onNeedAuth?.() : onChange(m.key)}
+              onClick={() => onChange(m.key)}
               style={{
                 padding: '10px 12px',
                 borderRadius: 'var(--r-input)',
                 border: `1px solid ${active ? 'var(--accent)' : 'var(--hairline)'}`,
                 background: active ? 'var(--accent-light)' : 'transparent',
                 cursor: 'pointer',
-                opacity: locked ? 0.55 : 1,
                 transition: 'border-color 0.15s, background 0.15s',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>{m.label}</span>
-                {m.beta && <Tag color="gold" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>Beta</Tag>}
-                {/* ⓘ 风险说明随时重看（不触发选卡） */}
-                {m.beta && (
-                  <Tooltip title="查看内测说明">
-                    <InfoCircleOutlined
-                      onClick={(e) => { e.stopPropagation(); onBetaInfo?.() }}
-                      style={{ fontSize: 12, color: 'var(--mute)', cursor: 'pointer' }}
-                    />
-                  </Tooltip>
-                )}
-                <span className="font-mono" style={{
-                  marginLeft: 'auto', fontSize: 11,
-                  color: m.multiplier > 1 ? 'var(--accent)' : 'var(--mute)',
-                }}>
-                  {m.multiplier > 1 ? `${m.multiplier}x 消耗` : '标准消耗'}
+                <span className="babel-model-label">{m.label}</span>
+                {m.promo_active && <Tag color="purple" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>首月优惠</Tag>}
+                <Tooltip title="查看模型与优惠信息">
+                  <InfoCircleOutlined
+                    onClick={(e) => { e.stopPropagation(); onBetaInfo?.() }}
+                    style={{ fontSize: 12, color: 'var(--mute)', cursor: 'pointer' }}
+                  />
+                </Tooltip>
+                <span className="babel-model-mult">
+                  {`${m.multiplier}x 消耗`}
                 </span>
               </div>
               <div style={{ fontSize: 12, color: 'var(--mute)', lineHeight: 1.5 }}>
-                {m.languages} · {m.desc}{locked ? ' · 登录后可用' : ''}
+                {m.languages} · {m.desc}
               </div>
             </div>
           )
