@@ -494,7 +494,14 @@
     "name": "Betelgeuse",
     "level": "patch",
     "date": "2026-12-23",
-    "gist": "Babel 正式默认模型（31 语种）+ 首月 0.8x 分钟额度 + 企业主体升级",
+    "gist": "Babel 正式默认模型（31 语种）+ 首月 0.8x 分钟额度 + 企业主体升级"
+  },
+  {
+    "v": "V1.6.9",
+    "name": "Betelgeuse",
+    "level": "patch",
+    "date": "2026-12-25",
+    "gist": "React Router v7 + KaTeX 公式排版修复 + 渲染错误脱敏诊断日志",
     "current": true
   }
 ]

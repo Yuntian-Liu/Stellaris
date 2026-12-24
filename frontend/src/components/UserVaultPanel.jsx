@@ -22,7 +22,8 @@ import { clientLog } from '../utils/clientLog'
 import QuotaBar from './QuotaBar'
 import VaultGuideModal from './VaultGuideModal'
 import InlineConfirm from './bencho/InlineConfirm'
-import { MD_COMPONENTS, normalizeLatex } from '../pages/ResultPage'
+import { MD_COMPONENTS } from '../pages/ResultPage'
+import { normalizeLatex } from '../utils/latex'
 
 const GUIDE_SEEN_KEY = 'stellaris_vault_guide_seen'
 

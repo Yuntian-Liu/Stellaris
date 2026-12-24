@@ -6,7 +6,7 @@
  *   暖白底 / Indigo 品牌色 / 零装饰性渐变 / 堆叠微投影
  */
 import { useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react'
-import { Routes, Route, useNavigate, useMatch, Navigate } from 'react-router-dom'
+import { Routes, Route, useNavigate, useMatch, Navigate } from 'react-router'
 import { Layout, Tooltip, Button, Dropdown, Avatar, Popover, Modal, Spin, Progress } from 'antd'
 import { WalletOutlined, LogoutOutlined, LoginOutlined, SettingOutlined, QuestionCircleOutlined, GlobalOutlined, DotChartOutlined, HistoryOutlined, DashboardOutlined } from '@ant-design/icons'
 import api from './hooks/api'
@@ -786,6 +786,9 @@ export default function App() {
           -moz-osx-font-smoothing: grayscale;
           letter-spacing: -0.01em;
         }
+
+        /* KaTeX 使用自身字形度量，不能继承正文负字距 */
+        .katex { letter-spacing: normal; }
 
         /* ── Typography Scale (Claude-inspired serif/sans split) ── */
 

@@ -136,6 +136,24 @@ def check_estimate_rate(ip: str) -> bool:
     return True
 
 
+# ===== LaTeX 错误上报限流（V1.6.9：IP 每分钟 12 次，防匿名日志注入）=====
+_latex_error_rate: dict[str, list[float]] = {}
+LATEX_ERROR_RATE_WINDOW_SEC = 60
+LATEX_ERROR_RATE_MAX = 12
+
+
+def check_latex_error_rate(ip: str) -> bool:
+    """公式渲染错误上报 IP 限流：返回 True 允许，False 超限。进程重启清空。"""
+    now = time.time()
+    arr = [t for t in _latex_error_rate.get(ip, []) if now - t < LATEX_ERROR_RATE_WINDOW_SEC]
+    if len(arr) >= LATEX_ERROR_RATE_MAX:
+        _latex_error_rate[ip] = arr
+        return False
+    arr.append(now)
+    _latex_error_rate[ip] = arr
+    return True
+
+
 # ===== captcha rate limit（V1.2.2 自托管图形验证码：IP 每分钟 30 次，防刷图库）=====
 _captcha_rate: dict[str, list[float]] = {}
 CAPTCHA_RATE_WINDOW_SEC = 60

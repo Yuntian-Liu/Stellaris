@@ -5,7 +5,7 @@
  *       账号安全(修改密码双通道) / 关于(版本+协议+版本日志) / 退出登录
  */
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { useNavigate, useMatch, useSearchParams } from 'react-router-dom'
+import { useNavigate, useMatch, useSearchParams } from 'react-router'
 import { Button, Input, Modal, Tabs, Tag, message } from 'antd'
 import {
   ArrowLeftOutlined, RightOutlined, UserOutlined, MailOutlined,

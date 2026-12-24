@@ -310,6 +310,8 @@ async def build_diagnostics(uid: int, app_version: str, tasks: dict) -> dict:
     logs = [{**l, "msg": _mask_urls(l["msg"])} for l in list(LOG_BUFFER)[-300:]]
     errors = [{**l, "msg": _mask_urls(l["msg"])}
               for l in logs if l["level"] in ("ERROR", "WARNING")][-50:]
+    # V1.6.9：公式解析失败单列，便于用户反馈时直接定位（不含公式原文）
+    latex_errors = [l for l in logs if l["msg"].startswith("[LaTeX]")][-50:]
 
     # V1.2.2 LLM 调用健康（SOP ④.1）：近 24h 汇总数字——AI 罢工类问题免等用户工单
     llm_health = None
@@ -334,6 +336,7 @@ async def build_diagnostics(uid: int, app_version: str, tasks: dict) -> dict:
         "llm_health": llm_health,
         "user": user_ctx,
         "tasks": task_snapshots,
+        "latex_errors": latex_errors,
         "recent_errors": errors,
         "recent_logs": logs,
     }

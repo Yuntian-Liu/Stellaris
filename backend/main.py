@@ -30,7 +30,7 @@ from models import (
     SubmitRequest, TaskResponse, TaskStatus,
     HealthResponse, TaskSource,
     EstimateRequest, EstimateResponse,
-    ChatRequest,
+    ChatRequest, LatexErrorReport,
     CreateTicketRequest, AdminTicketReplyRequest,
 )
 from pipeline.download import download_bilibili, extract_audio_from_file, probe_bilibili_info
@@ -177,7 +177,7 @@ async def _periodic_cleanup():
 app = FastAPI(
     title="Stellaris",
     description="Turning voices into words you can read.",
-    version="1.6.8-betelgeuse",
+    version="1.6.9-betelgeuse",
     lifespan=lifespan,
 )
 
@@ -1144,6 +1144,26 @@ async def search_history_ai(req: Request, current_user: User = Depends(get_curre
     # ⑤ 成功才扣费：固定 500 tokens = 1 引力波（真实 usage 记流水）
     charged = await consume_gravity(current_user.uid, 500, "search", usage=usage)
     return {"items": items, "charged": charged}
+
+
+@app.post("/api/diagnostics/latex-error")
+async def report_latex_error(
+    report: LatexErrorReport,
+    request: Request,
+    current_user: User | None = Depends(get_current_user_optional),
+):
+    """接收公式解析失败元数据并写入 LOG_BUFFER；公式原文与 URL 不落日志。"""
+    from auth.utils import check_latex_error_rate
+    if not check_latex_error_rate(get_client_ip(request)):
+        raise HTTPException(status_code=429, detail="上报太频繁，请稍后再试")
+    logger.warning(
+        "[LaTeX] 公式渲染失败 uid=%s display=%s formula_length=%d: %s",
+        current_user.uid if current_user else "anonymous",
+        report.display_mode,
+        report.formula_length,
+        _mask_urls(report.error)[:180],
+    )
+    return {"ok": True}
 
 
 @app.get("/api/diagnostics/export")

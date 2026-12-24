@@ -113,6 +113,13 @@ class ChatRequest(BaseModel):
     history: list[ChatMessage] = Field(default_factory=list, description="之前的对话轮次")
 
 
+class LatexErrorReport(BaseModel):
+    """公式渲染错误上报：只收错误类型与元数据，不接收公式原文。"""
+    error: str = Field(..., min_length=1, max_length=180)
+    formula_length: int = Field(..., ge=1, le=20000)
+    display_mode: bool = False
+
+
 class HealthResponse(BaseModel):
     """健康检查响应（version 由 main.py health_check 传入 app.version，此默认值仅为兜底）"""
     status: str = "ok"

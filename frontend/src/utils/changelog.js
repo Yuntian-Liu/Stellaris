@@ -5,10 +5,10 @@
  * ⚠️ 公开文件：不得出现私人信息（姓名/化名/感情相关代称等）
  */
 
-export const APP_VERSION = 'V1.6.8 Betelgeuse'
+export const APP_VERSION = 'V1.6.9 Betelgeuse'
 
 /** 协议版本（用户协议/隐私政策/会员协议最后更新日期，改协议时同步递增；同一天多次修订追加 .2/.3 后缀） */
-export const AGREEMENT_VERSION = '2026-12-23'
+export const AGREEMENT_VERSION = '2026-12-25'
 
 /** 取全站最新更新条目（有 patch 取最新 patch，否则取最新 minor） */
 export function getLatestUpdate() {
@@ -34,6 +34,15 @@ export const CHANGELOG = [
       '幕后：诊断日志覆盖新交互全链路；管理后台成本曲线断线与模型健康误报修复',
     ],
     patches: [
+      {
+        version: 'V1.6.9', date: '2026-12-25',
+        items: [
+          '公式排版更稳定：修复分式、嵌套分式等结构的显示问题，模型偶尔写错乘号时也能正常展示',
+          '公式无法解析时，现在会显示清楚的失败提示与原始公式，不再只有红色报错',
+          '页面导航与底层依赖完成稳定性升级',
+          '幕后：公式渲染失败会记录脱敏诊断信息，便于后续排查；隐私政策同步更新',
+        ],
+      },
       {
         version: 'V1.6.8', date: '2026-12-23',
         items: [

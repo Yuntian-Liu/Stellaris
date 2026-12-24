@@ -29,7 +29,8 @@ import PinModal from '../components/PinModal'
 import TicketStatusStamp from '../components/TicketStatusStamp'
 import QuotaBar from '../components/QuotaBar'
 import { tierMeta, GRANT_CONFIG } from '../utils/tier'
-import { MD_COMPONENTS, normalizeLatex } from './ResultPage'
+import { MD_COMPONENTS } from './ResultPage'
+import { normalizeLatex } from '../utils/latex'
 
 /** 千分位缩写（与 SettingsView 同口径） */
 function fmt(n) {

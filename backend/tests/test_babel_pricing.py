@@ -10,7 +10,8 @@ def at(year, month, day, hour, minute=0):
     return datetime(year, month, day, hour, minute, tzinfo=ZoneInfo("Asia/Shanghai"))
 
 
-def test_babel_is_default_and_open_to_anonymous_users():
+def test_babel_is_default_and_open_to_anonymous_users(monkeypatch):
+    monkeypatch.setattr("pipeline.asr_models.babel_promo_active", lambda: False)
     choice = get_asr_choice(None, is_logged_in=False)
     assert choice["key"] == "qwen3.1"
     assert choice["label"] == "Babel · 巴别"
@@ -42,7 +43,8 @@ def test_charge_minutes_uses_floor_only_during_discount():
     assert charge_minutes(1, normal_choice) == 1
 
 
-def test_api_model_catalog_uses_server_pricing():
+def test_api_model_catalog_uses_server_pricing(monkeypatch):
+    monkeypatch.setattr("pipeline.asr_models.babel_promo_active", lambda: False)
     from fastapi.testclient import TestClient
     from main import app
     with TestClient(app) as client:
