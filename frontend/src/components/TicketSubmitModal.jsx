@@ -33,23 +33,30 @@ const LOG_HINT = (
   </div>
 )
 
-export default function TicketSubmitModal({ open, onClose, onSubmitted }) {
-  const [category, setCategory] = useState('bug')
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
+export default function TicketSubmitModal({
+  open, onClose, onSubmitted,
+  initialCategory = 'bug', initialTitle = '', initialDescription = '',
+  aiFeedbackId = null, onOpenHistory,
+}) {
+  const [category, setCategory] = useState(initialCategory)
+  const [title, setTitle] = useState(initialTitle)
+  const [description, setDescription] = useState(initialDescription)
   const [occurAt, setOccurAt] = useState(null)   // dayjs 对象（DatePicker）
   const [repro, setRepro] = useState(undefined)
   const [contact, setContact] = useState('')
   const [attachLog, setAttachLog] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [success, setSuccess] = useState(false)
+  const [aiDirect, setAiDirect] = useState(false)
 
-  const isBugLike = category !== 'suggestion'
+  const isBugLike = category === 'bug' || category === 'other'
+  const isAIFeedback = category === 'ai_feedback'
+  const forceLog = isBugLike || isAIFeedback
 
   const reset = () => {
-    setCategory('bug'); setTitle(''); setDescription('')
+    setCategory(initialCategory); setTitle(initialTitle); setDescription(initialDescription)
     setOccurAt(null); setRepro(undefined); setContact('')
-    setAttachLog(false); setSubmitting(false); setSuccess(false)
+    setAttachLog(false); setSubmitting(false); setSuccess(false); setAiDirect(false)
   }
 
   const handleClose = () => { reset(); onClose() }
@@ -69,8 +76,9 @@ export default function TicketSubmitModal({ open, onClose, onSubmitted }) {
         occur_at: isBugLike ? occurAt.format('YYYY-MM-DD HH:mm') : null,
         repro_steps: isBugLike ? repro : null,
         contact: contact.trim() || null,
-        attach_log: !isBugLike ? attachLog : false,   // bug 类后端强制抓，不传 attach_log
+        attach_log: forceLog ? false : attachLog,   // Bug 与 AI 内容反馈由后端强制抓诊断日志
         client_events: clientLog.dump(),   // V0.10.1：附带前端操作日志
+        ai_feedback_id: aiFeedbackId,
       })
       setSuccess(true)
     } catch (e) {
@@ -107,11 +115,33 @@ export default function TicketSubmitModal({ open, onClose, onSubmitted }) {
       styles={{ body: { height: 460, overflowY: 'auto' } }}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '4px 0' }}>
-        <Radio.Group value={category} onChange={(e) => setCategory(e.target.value)} buttonStyle="solid" size="small">
+        <Radio.Group value={category} onChange={(e) => setCategory(e.target.value)} buttonStyle="solid" size="small"
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
           <Radio.Button value="bug">Bug 反馈</Radio.Button>
           <Radio.Button value="suggestion">功能建议</Radio.Button>
           <Radio.Button value="other">其他</Radio.Button>
+          <Radio.Button value="ai_feedback">AI 内容反馈</Radio.Button>
         </Radio.Group>
+
+        {isAIFeedback && !aiDirect && (
+          <div style={{
+            padding: '10px 12px', borderRadius: 'var(--r-input)',
+            background: 'var(--surface-2)', border: '1px solid var(--hairline)',
+            fontSize: 12, color: 'var(--body)', lineHeight: 1.75,
+          }}>
+            如果你是在反馈某一条 AI 回答，建议到对应结果页提交，系统会自动关联任务和回答，更容易定位问题。
+            <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+              {onOpenHistory && (
+                <Button size="small" onClick={() => { onOpenHistory(); handleClose() }}>
+                  去选择具体回答
+                </Button>
+              )}
+              <Button size="small" type="text" onClick={() => setAiDirect(true)}>
+                仍然直接提交
+              </Button>
+            </div>
+          </div>
+        )}
 
         <Input placeholder="标题（一句话概括）" value={title} maxLength={100}
           onChange={(e) => setTitle(e.target.value)} />
@@ -140,7 +170,7 @@ export default function TicketSubmitModal({ open, onClose, onSubmitted }) {
           value={contact} maxLength={64}
           onChange={(e) => setContact(e.target.value)} />
 
-        {isBugLike ? (
+        {forceLog ? (
           <>
             <div className="font-caption" style={{ marginTop: 4 }}>诊断日志（自动提交）</div>
             {LOG_HINT}

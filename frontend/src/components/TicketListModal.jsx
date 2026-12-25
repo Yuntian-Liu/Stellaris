@@ -13,6 +13,7 @@ const CATEGORY_TAG = {
   bug: { color: 'error', text: 'Bug 反馈' },
   suggestion: { color: 'geekblue', text: '功能建议' },
   other: { color: 'default', text: '其他' },
+  ai_feedback: { color: 'purple', text: 'AI 内容反馈' },
 }
 
 function fmtTime(iso) {

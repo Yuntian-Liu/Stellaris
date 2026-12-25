@@ -7,7 +7,7 @@
  *   - 每条 AI 气泡底部显示本轮 token 用量（含缓存命中比例）
  *   - 「导出对话」前端拼 MD 直接下载（不走后端）
  *
- * 对话记录只存本组件 state，刷新即清空；后端无状态，字幕全文由后端注入。
+ * 历史对话由服务端恢复；每条 AI 回答携带消息 ID，支持双向反馈。
  */
 import { useState, useRef, useEffect } from 'react'
 import { Button, Input, message } from 'antd'
@@ -24,6 +24,7 @@ import { MD_COMPONENTS } from '../pages/ResultPage'
 import { normalizeLatex } from '../utils/latex'
 import { FILE_FOOTER_MD } from '../utils/copyright'
 import VaultStoreControl from './VaultStoreControl'
+import AIFeedbackControls from './AIFeedbackControls'
 
 const SUGGESTIONS = [
   '这个视频讲了什么？',
@@ -59,7 +60,7 @@ function downloadChatMd(videoTitle, messages) {
   URL.revokeObjectURL(a.href)
 }
 
-export default function ChatPanel({ taskId, videoTitle, subtitleText, cleaned, onClose, onNeedAuth }) {
+export default function ChatPanel({ taskId, videoTitle, subtitleText, cleaned, onClose, onNeedAuth, getFeedback, onSaveFeedback, onDeleteFeedback }) {
   const [messages, setMessages] = useState([])   // [{role, content, error?, usage?}]
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -139,10 +140,10 @@ export default function ChatPanel({ taskId, videoTitle, subtitleText, cleaned, o
       setMessages(prev => [...prev, { role: 'assistant', content: '' }])
       await api.chatStream(taskId, question, history, {
         onDelta: (text) => { stopThink(); appendLast(text) },
-        onDone: (usage, charged) => {
+        onDone: (usage, charged, messageId) => {
           setMessages(prev => {
             const next = [...prev]
-            next[next.length - 1] = { ...next[next.length - 1], usage, charged }
+            next[next.length - 1] = { ...next[next.length - 1], id: messageId, usage, charged }
             return next
           })
           notifyBilling()   // 结算完成，刷新余额
@@ -323,6 +324,17 @@ export default function ChatPanel({ taskId, videoTitle, subtitleText, cleaned, o
                               </span>
                             )}
                           </span>
+                        )}
+                        {m.id && (
+                          <AIFeedbackControls
+                            targetType="chat"
+                            taskId={taskId}
+                            chatMessageId={m.id}
+                            feedback={getFeedback('chat', m.id)}
+                            onSave={onSaveFeedback}
+                            onDelete={onDeleteFeedback}
+                            onNeedAuth={onNeedAuth}
+                          />
                         )}
                         <CopyOutlined
                           className="chat-usage-copy"

@@ -160,12 +160,16 @@ export default function App() {
   const [taskData, setTaskData] = useState(null)
   const [chatOpen, setChatOpen] = useState(false)   // AI 解读分栏态（容器扩宽 760→1180）
   // 维护模式全屏覆盖（V1.6.1：API 503+maintenance 触发；#/admin 与 #/auth 豁免——管理员通道）
-  const [maintenance, setMaintenance] = useState(false)
+  const [maintenance, setMaintenance] = useState(null)
   useEffect(() => {
-    const on = () => {
+    const on = (event) => {
       const h = window.location.hash
       if (h.startsWith('#/admin') || h.startsWith('#/auth')) return
-      setMaintenance(true)
+      const detail = event.detail || {}
+      setMaintenance({
+        title: detail.maintenance_title || 'Stellaris 正在搬家',
+        message: detail.maintenance_message || '我们正在进行服务迁移维护，预计很快恢复。你的数据与额度不受影响。',
+      })
     }
     window.addEventListener('stellaris:maintenance', on)
     return () => window.removeEventListener('stellaris:maintenance', on)
@@ -609,10 +613,9 @@ export default function App() {
         }}>
           <div style={{ textAlign: 'center', maxWidth: 420, padding: 24 }}>
             <div style={{ color: 'var(--accent)', fontSize: 26, fontFamily: "'Cormorant Garamond', serif" }}>✦</div>
-            <h1 className="font-display" style={{ fontSize: 20, margin: '12px 0 8px' }}>Stellaris 正在搬家</h1>
+            <h1 className="font-display" style={{ fontSize: 20, margin: '12px 0 8px' }}>{maintenance.title}</h1>
             <p style={{ fontSize: 13, color: 'var(--body)', lineHeight: 1.9 }}>
-              我们正在进行服务迁移维护，预计很快恢复。<br />
-              你的账号、额度与历史数据均不受影响，感谢耐心等待。
+              {maintenance.message}
             </p>
           </div>
         </div>

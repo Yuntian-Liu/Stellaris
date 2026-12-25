@@ -5,10 +5,10 @@
  * ⚠️ 公开文件：不得出现私人信息（姓名/化名/感情相关代称等）
  */
 
-export const APP_VERSION = 'V1.6.9 Betelgeuse'
+export const APP_VERSION = 'V1.7.0 Pollux'
 
 /** 协议版本（用户协议/隐私政策/会员协议最后更新日期，改协议时同步递增；同一天多次修订追加 .2/.3 后缀） */
-export const AGREEMENT_VERSION = '2026-12-25'
+export const AGREEMENT_VERSION = '2026-12-25.2'
 
 /** 取全站最新更新条目（有 patch 取最新 patch，否则取最新 minor） */
 export function getLatestUpdate() {
@@ -21,6 +21,17 @@ export function getLatestUpdate() {
 }
 
 export const CHANGELOG = [
+  {
+    version: 'V1.7.0', codename: 'Pollux', date: '2026-12-25',
+    intro: '听见真实体验。AI 结果现在可以点赞与点踩，反馈也能按需要转为工单。',
+    items: [
+      '字幕、AI 概要、Markdown 笔记和每条 AI 解读都支持点赞与点踩',
+      '点赞可补充喜欢的原因；点踩可选择问题类型并附说明，需要人工回复时可继续提交工单',
+      '反馈原文默认不保存，只有你主动选择提供时才用于核查；反馈数据不用于训练模型',
+      '管理后台新增 AI 反馈统计与详情，通用工单同步支持 AI 内容反馈',
+    ],
+    patches: [],
+  },
   {
     version: 'V1.6.0', codename: 'Betelgeuse', date: '2026-10-19',
     intro: '换上新装。输入框、验证码、上传区全面焕新，上传进度第一次看得见。',

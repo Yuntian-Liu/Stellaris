@@ -1,6 +1,6 @@
 /**
  * 管理看板（V0.9.0）— 覆盖式二级界面，仅 is_admin 可见入口
- * 四板块（Tabs）：数据看板 / 用户管理 / 兑换码 / 订单核验
+ * 多板块（Tabs）：数据看板 / 用户管理 / 工单与 AI 反馈 / 系统管理
  * 数据全部走 adminApi（后端 get_admin_user 守卫，非 admin 403）
  */
 import { useState, useEffect, useCallback, useRef } from 'react'
@@ -31,6 +31,7 @@ import QuotaBar from '../components/QuotaBar'
 import { tierMeta, GRANT_CONFIG } from '../utils/tier'
 import { MD_COMPONENTS } from './ResultPage'
 import { normalizeLatex } from '../utils/latex'
+import AIFeedbackPanel from '../components/AIFeedbackPanel'
 
 /** 千分位缩写（与 SettingsView 同口径） */
 function fmt(n) {
@@ -1207,7 +1208,7 @@ function TasksPanel() {
 /* ───────── 工单处理面板（V0.9.4）───────── */
 
 const TICKET_CATEGORY = {
-  bug: 'Bug 反馈', suggestion: '功能建议', other: '其他',
+  bug: 'Bug 反馈', suggestion: '功能建议', other: '其他', ai_feedback: 'AI 内容反馈',
 }
 const TICKET_STATUS_TABS = [
   { key: 'pending', label: '待处理' },
@@ -1615,15 +1616,30 @@ function SecurityPanel() {
   const [showBaseline, setShowBaseline] = useState(false)
   // 维护模式开关（V1.6.1：迁移日停写窗口；即时生效，无需改 env 重启）
   const [mnt, setMnt] = useState(null)
+  const [mntKind, setMntKind] = useState('migration')
+  const [customTitle, setCustomTitle] = useState('')
+  const [customMessage, setCustomMessage] = useState('')
   useEffect(() => {
     adminApi.securityStatus().then(setData).catch(() => {})
-    adminApi.getMaintenance().then(d => setMnt(d.enabled)).catch(() => {})
+    adminApi.getMaintenance().then(d => {
+      setMnt(d.enabled)
+      setMntKind(d.kind || 'migration')
+      setCustomTitle(d.title || '')
+      setCustomMessage(d.message || '')
+    }).catch(() => {})
   }, [])
 
-  const toggleMaintenance = async (on) => {
+  const toggleMaintenance = async (on, kind = mntKind) => {
     try {
-      const r = await adminApi.setMaintenance(on)
+      // Switch 的 onChange 会额外传入 ChangeEvent，维护类型只接受字符串，避免把事件对象序列化进请求体
+      const targetKind = typeof kind === 'string' ? kind : mntKind
+      const r = await adminApi.setMaintenance({
+        enabled: on, kind: targetKind, title: customTitle, message: customMessage,
+      })
       setMnt(r.enabled)
+      setMntKind(r.kind)
+      setCustomTitle(r.title)
+      setCustomMessage(r.message)
       message.success(on ? '维护模式已开启：全站对外暂停，/health 与本后台放行' : '维护模式已关闭')
     } catch (e) {
       message.error(e.message)
@@ -1669,6 +1685,47 @@ function SecurityPanel() {
           </div>
         </div>
         <Switch checked={!!mnt} onChange={toggleMaintenance} disabled={mnt === null} />
+      </div>
+
+      <div className="card" style={{ padding: '12px 16px', marginBottom: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 12, color: 'var(--body)' }}>维护页类型</span>
+          <Select
+            size="small"
+            value={mntKind}
+            style={{ minWidth: 220 }}
+            onChange={(value) => {
+              setMntKind(value)
+              if (mnt) toggleMaintenance(true, value)
+            }}
+            options={[
+              { value: 'migration', label: '迁移维护（Stellaris 正在搬家）' },
+              { value: 'security', label: '安全事件（异常 API 调用排查）' },
+              { value: 'routine', label: '例行维护（常规停服通知）' },
+              { value: 'custom', label: '自定义维护页文案' },
+            ]}
+          />
+        </div>
+        {mntKind === 'custom' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+            <Input
+              size="small"
+              value={customTitle}
+              maxLength={80}
+              placeholder="维护页标题（例如：Stellaris 安全维护中）"
+              onChange={(e) => setCustomTitle(e.target.value)}
+              onBlur={() => { if (mnt) toggleMaintenance(true, 'custom') }}
+            />
+            <Input.TextArea
+              rows={2}
+              value={customMessage}
+              maxLength={300}
+              placeholder="维护说明：停服原因、影响范围与恢复提示"
+              onChange={(e) => setCustomMessage(e.target.value)}
+              onBlur={() => { if (mnt) toggleMaintenance(true, 'custom') }}
+            />
+          </div>
+        )}
       </div>
 
       {/* 实时拦截（动态数据，主位） */}
@@ -2608,6 +2665,9 @@ export default function AdminView({ onBack }) {
           { key: 'users', label: '用户管理', children: <UsersPanel /> },
           { key: 'tasks', label: '任务监控', children: <TasksPanel /> },
           { key: 'tickets', label: '工单处理', children: <TicketsPanel /> },
+          { key: 'ai_feedback', label: 'AI 反馈', children: (
+            <AIFeedbackPanel onGoTickets={() => setTab('tickets')} />
+          ) },
           { key: 'orders', label: '订单核验', children: (
             <OrdersPanel key={orderFilter} initialFilter={orderFilter} />
           ) },

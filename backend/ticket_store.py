@@ -33,7 +33,7 @@ class SupportTicket(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_uid: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
     title: Mapped[str] = mapped_column(String(200))
-    category: Mapped[str] = mapped_column(String(16))          # bug/suggestion/other
+    category: Mapped[str] = mapped_column(String(16))          # bug/suggestion/other/ai_feedback/vault_apply
     description: Mapped[str] = mapped_column(String(4000))     # 详细描述
     occur_at: Mapped[str | None] = mapped_column(String(32), nullable=True)     # Bug: 问题发生时间
     repro_steps: Mapped[str | None] = mapped_column(String(32), nullable=True)  # Bug: 复现次数

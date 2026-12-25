@@ -33,13 +33,16 @@ async def save_chat_message(
     role: str,
     content: str,
     usage: dict | None = None,
-) -> None:
-    """写入一条对话消息"""
+) -> int:
+    """写入一条对话消息，返回消息 ID 供单条 AI 回答反馈关联。"""
     async with async_session() as session:
-        session.add(ChatMessageRecord(
+        record = ChatMessageRecord(
             task_id=task_id, role=role, content=content, usage=usage,
-        ))
+        )
+        session.add(record)
         await session.commit()
+        await session.refresh(record)
+        return record.id
 
 
 async def get_chat_history(task_id: str) -> list[dict]:
@@ -62,7 +65,7 @@ async def get_chat_history(task_id: str) -> list[dict]:
                     (r.usage.get("prompt_tokens") or 0) + (r.usage.get("completion_tokens") or 0),
                     GRAVITY_PER_TOKEN_UNIT,
                 )
-            out.append({"role": r.role, "content": r.content, "usage": r.usage, "charged": charged})
+            out.append({"id": r.id, "role": r.role, "content": r.content, "usage": r.usage, "charged": charged})
         return out
 
 

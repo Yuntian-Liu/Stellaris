@@ -20,7 +20,7 @@ import { GroupQrModal } from './GroupQrModal'
 const GITHUB_ISSUES = 'https://github.com/Yuntian-Liu/stellaris/issues/new'
 const CONTACT_EMAIL = 'liuyuntian@ytunx.com'   // TODO: 碳碳确认公开反馈邮箱
 
-export default function FeedbackView({ onBack }) {
+export default function FeedbackView({ onBack, onOpenHistory }) {
   const [submitOpen, setSubmitOpen] = useState(false)
   const [listOpen, setListOpen] = useState(false)
   const [listRefreshKey, setListRefreshKey] = useState(0)
@@ -181,6 +181,7 @@ export default function FeedbackView({ onBack }) {
         open={submitOpen}
         onClose={() => setSubmitOpen(false)}
         onSubmitted={handleSubmitted}
+        onOpenHistory={onOpenHistory}
       />
       <TicketListModal
         open={listOpen}

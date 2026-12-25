@@ -177,6 +177,11 @@ async def build_diagnostics(uid: int, app_version: str, tasks: dict) -> dict:
     except Exception:
         pass
     try:
+        from ai_feedback_store import count_user_feedback
+        user_ctx["ai_feedback_count"] = await count_user_feedback(uid)
+    except Exception:
+        pass
+    try:
         # 有效档位（含 admin 覆盖/到期降级），分钟限额按档位显示
         from billing_store import _effective_tier_key
         from auth.models import User as AuthUser

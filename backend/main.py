@@ -30,7 +30,7 @@ from models import (
     SubmitRequest, TaskResponse, TaskStatus,
     HealthResponse, TaskSource,
     EstimateRequest, EstimateResponse,
-    ChatRequest, LatexErrorReport,
+    ChatRequest, LatexErrorReport, AIFeedbackRequest,
     CreateTicketRequest, AdminTicketReplyRequest,
 )
 from pipeline.download import download_bilibili, extract_audio_from_file, probe_bilibili_info
@@ -177,7 +177,7 @@ async def _periodic_cleanup():
 app = FastAPI(
     title="Stellaris",
     description="Turning voices into words you can read.",
-    version="1.6.9-betelgeuse",
+    version="1.7.0-pollux",
     lifespan=lifespan,
 )
 
@@ -218,26 +218,45 @@ async def _security_headers_middleware(request, call_next):
 
 
 # ===== 维护模式（V1.6.1，迁移日停写窗口用）=====
-# 两路开关任一开启即维护态：
-#   ① env MAINTENANCE_MODE=1 —— 常开底座（重启不丢）
-#   ② 管理后台「安全」页开关（_maintenance_runtime）—— 即时生效，重启回落
-# 放行 /health（监控）与 /api/admin（管理员迁移期间仍可进后台验证状态）。
+# 两路开关任一开启即维护态：env 常开底座 / 管理后台 runtime 开关。
+# V1.7.0：管理员可选择迁移、异常安全、例行维护或自定义文案；runtime 重启后回落到迁移预设。
 _MAINTENANCE_ENV = os.getenv("MAINTENANCE_MODE", "").strip() == "1"
+_MAINTENANCE_PRESETS = {
+    "migration": {
+        "title": "Stellaris 正在搬家",
+        "message": "我们正在进行服务迁移维护，预计很快恢复。你的数据与额度不受影响。",
+    },
+    "security": {
+        "title": "Stellaris 安全维护中",
+        "message": "我们正在排查一起异常 API 调用事件，暂时停止任务提交。你的数据与额度不受影响，恢复时间另行通知。",
+    },
+    "routine": {
+        "title": "Stellaris 维护中",
+        "message": "系统正在进行例行维护，请稍后重试。你的数据与额度不受影响。",
+    },
+}
 _maintenance_runtime = False
+_maintenance_kind = "migration"
+_maintenance_title = _MAINTENANCE_PRESETS["migration"]["title"]
+_maintenance_message = _MAINTENANCE_PRESETS["migration"]["message"]
 
 
 @app.middleware("http")
 async def _maintenance_gate(request, call_next):
-    """维护闸（V1.6.3 修订）：页面照发（前端维护屏接管展示），只闸 API。
-    放行：/health（监控）、/api/admin（管理员后台）、/api/auth（管理员登录通道）、
-    /api/captcha 与 /api/config（登录页前置依赖：CaptchaField 先拉 config 判 is_prod 再拉验证码，
-    V1.6.2 只放行了 captcha 仍登不进，碳碳实测揪出 config 也被闸）。"""
+    """维护闸：页面照发，只闸 API。
+    放行：/health、/api/admin、/api/auth、/api/captcha、/api/config。"""
     if _MAINTENANCE_ENV or _maintenance_runtime:
         path = request.url.path
         if path == "/health" or path.startswith("/api/admin") or path.startswith("/api/auth") or path == "/api/captcha" or path == "/api/config":
             return await call_next(request)
         if path.startswith("/api/"):
-            return JSONResponse({"detail": "系统维护中，迁移完成后即恢复", "maintenance": True}, status_code=503)
+            return JSONResponse({
+                "detail": _maintenance_message,
+                "maintenance": True,
+                "maintenance_kind": _maintenance_kind,
+                "maintenance_title": _maintenance_title,
+                "maintenance_message": _maintenance_message,
+            }, status_code=503)
     return await call_next(request)
 
 
@@ -940,6 +959,7 @@ async def chat_about_video(
         full_reply = None
         final_usage = None
         charged = 0
+        message_id = None
         done_processed = False   # V1.2.2：charged==0 是免单/未结算二义哨兵，done 处理过就不再进补扣（Codex 08）
         try:
             while True:
@@ -966,7 +986,7 @@ async def chat_about_video(
                     # 成功即结算（done 事件发出前完成扣费，事件里带实际扣额）
                     if full_reply:
                         await save_chat_message(task_id, "user", request.message)
-                        await save_chat_message(task_id, "assistant", full_reply, final_usage)
+                        message_id = await save_chat_message(task_id, "assistant", full_reply, final_usage)
                         if current_user and final_usage:
                             charged = await consume_gravity(
                                 current_user.uid,
@@ -982,7 +1002,7 @@ async def chat_about_video(
                                 chat_rounds=1,
                                 tokens_used=final_usage["prompt_tokens"] + final_usage["completion_tokens"],
                             )
-                    body = {"type": "done", "usage": final_usage, "charged": charged}
+                    body = {"type": "done", "usage": final_usage, "charged": charged, "message_id": message_id}
                 else:
                     body = {"type": "error", "message": payload}
                 yield f"data: {json.dumps(body, ensure_ascii=False)}\n\n"
@@ -1680,18 +1700,40 @@ async def admin_backup_status(current_user: User = Depends(get_admin_user)):
 # ── 维护模式管理开关（V1.6.1：管理后台可即时开/关，无需改 env 重启）──
 # env MAINTENANCE_MODE=1 为常开底座（迁移日硬停）；runtime 开关是面板旋钮，
 # 容器重启后 runtime 回落为关、env 仍在——两路任一开启即维护态。
+def _maintenance_public_copy() -> dict:
+    return {
+        "enabled": bool(_MAINTENANCE_ENV or _maintenance_runtime),
+        "env": _MAINTENANCE_ENV,
+        "kind": _maintenance_kind,
+        "title": _maintenance_title,
+        "message": _maintenance_message,
+        "presets": list(_MAINTENANCE_PRESETS) + ["custom"],
+    }
+
+
 @app.get("/api/admin/maintenance")
 async def admin_get_maintenance(current_user: User = Depends(get_admin_user)):
-    return {"enabled": bool(_MAINTENANCE_ENV or _maintenance_runtime), "env": _MAINTENANCE_ENV}
+    return _maintenance_public_copy()
 
 
 @app.post("/api/admin/maintenance")
 async def admin_set_maintenance(req: Request, current_user: User = Depends(get_admin_user)):
-    global _maintenance_runtime
+    global _maintenance_runtime, _maintenance_kind, _maintenance_title, _maintenance_message
     body = await req.json()
+    kind = body.get("kind", _maintenance_kind)
+    if kind not in (*_MAINTENANCE_PRESETS, "custom"):
+        raise HTTPException(status_code=422, detail="未知的维护页类型")
     _maintenance_runtime = bool(body.get("enabled"))
-    logger.warning("[Admin] 维护模式%s（uid=%s）", "开启" if _maintenance_runtime else "关闭", current_user.uid)
-    return {"enabled": bool(_MAINTENANCE_ENV or _maintenance_runtime), "env": _MAINTENANCE_ENV}
+    if _maintenance_runtime:
+        _maintenance_kind = kind
+        if kind == "custom":
+            _maintenance_title = (body.get("title") or "Stellaris 维护中").strip()[:80]
+            _maintenance_message = (body.get("message") or "系统正在进行维护，请稍后重试。").strip()[:300]
+        else:
+            _maintenance_title = _MAINTENANCE_PRESETS[kind]["title"]
+            _maintenance_message = _MAINTENANCE_PRESETS[kind]["message"]
+    logger.warning("[Admin] 维护模式%s（uid=%s kind=%s）", "开启" if _maintenance_runtime else "关闭", current_user.uid, _maintenance_kind)
+    return _maintenance_public_copy()
 
 
 @app.get("/api/admin/security-status")
@@ -2394,6 +2436,109 @@ async def admin_revoke_code(
         raise HTTPException(status_code=409, detail=e.detail)
 
 
+# ===== AI 双向反馈（V1.7.0）=====
+_AI_TARGET_TYPES = {"transcript", "summary", "md", "chat"}
+_AI_UP_REASONS = {"accurate", "clear", "format", "speed", "other"}
+_AI_DOWN_REASONS = {"understanding", "transcription", "format", "other"}
+
+
+def _validate_ai_feedback(req: AIFeedbackRequest) -> None:
+    if req.target_type not in _AI_TARGET_TYPES:
+        raise HTTPException(status_code=422, detail="未知的反馈对象")
+    if req.vote not in ("up", "down"):
+        raise HTTPException(status_code=422, detail="未知的投票方向")
+    if req.target_type == "chat" and not req.chat_message_id:
+        raise HTTPException(status_code=422, detail="AI 对话反馈需要消息 ID")
+    if req.target_type != "chat" and req.chat_message_id is not None:
+        raise HTTPException(status_code=422, detail="非对话反馈不需要消息 ID")
+    if req.vote == "down" and len(req.reasons) != 1:
+        raise HTTPException(status_code=422, detail="点踩请选择一个主要问题")
+    if req.vote == "up" and len(req.reasons) > 5:
+        raise HTTPException(status_code=422, detail="点赞原因最多选择 5 项")
+    allowed = _AI_UP_REASONS if req.vote == "up" else _AI_DOWN_REASONS
+    if any(reason not in allowed for reason in req.reasons):
+        raise HTTPException(status_code=422, detail="反馈原因不在允许范围内")
+
+
+async def _feedback_task(task_id: str, current_user: User) -> dict:
+    task = tasks.get(task_id)
+    if not task:
+        task = await _rehydrate_task(task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="任务不存在")
+    _authorize_task(task, current_user)
+    return task
+
+
+@app.get("/api/ai-feedback")
+async def list_ai_feedback(task_id: str, current_user: User = Depends(get_current_user)):
+    task = await _feedback_task(task_id, current_user)
+    from ai_feedback_store import list_user_feedback
+    return {"items": await list_user_feedback(current_user.uid, task["task_id"])}
+
+
+@app.put("/api/ai-feedback")
+async def put_ai_feedback(req: AIFeedbackRequest, current_user: User = Depends(get_current_user)):
+    _validate_ai_feedback(req)
+    task = await _feedback_task(req.task_id, current_user)
+    from auth.utils import check_uid_rate
+    if not check_uid_rate("ai_feedback", current_user.uid, 20, 86400):
+        raise HTTPException(status_code=429, detail="反馈次数已达今日上限，请明天再试")
+
+    original = None
+    if req.include_original:
+        from ai_feedback_store import read_target_original
+        original = await read_target_original(req.target_type, task, req.chat_message_id)
+        if not original:
+            raise HTTPException(status_code=409, detail="原内容已清理或不可用，无法附原文")
+    from model_store import get_llm_active
+    model_key = task.get("asr_model") if req.target_type == "transcript" else get_llm_active()[1]
+    from ai_feedback_store import upsert_feedback
+    return await upsert_feedback(
+        current_user.uid, req,
+        original_content=original,
+        app_version=app.version,
+        model_key=model_key,
+    )
+
+
+@app.delete("/api/ai-feedback/{fid}")
+async def delete_ai_feedback(fid: int, current_user: User = Depends(get_current_user)):
+    from ai_feedback_store import delete_feedback
+    if not await delete_feedback(fid, current_user.uid):
+        raise HTTPException(status_code=404, detail="反馈不存在")
+    return {"ok": True}
+
+
+@app.get("/api/admin/ai-feedback")
+async def admin_ai_feedback(
+    target_type: str | None = None,
+    vote: str | None = None,
+    reason: str | None = None,
+    days: int | None = None,
+    page: int = 1,
+    size: int = 20,
+    current_user: User = Depends(get_admin_user),
+):
+    from ai_feedback_store import list_feedback_admin
+    return await list_feedback_admin(
+        target_type=target_type, vote=vote, reason=reason, days=days,
+        page=max(1, page), size=min(100, max(1, size)),
+    )
+
+
+@app.get("/api/admin/ai-feedback/{fid}")
+async def admin_ai_feedback_detail(fid: int, current_user: User = Depends(get_admin_user)):
+    from ai_feedback_store import get_feedback_admin
+    feedback = await get_feedback_admin(fid)
+    if not feedback:
+        raise HTTPException(status_code=404, detail="反馈不存在")
+    task = tasks.get(feedback["task_id"])
+    if not task:
+        task = await _rehydrate_task(feedback["task_id"])
+    return await get_feedback_admin(fid, task)
+
+
 # ===== 反馈工单（V0.9.4）=====
 
 @app.get("/api/admin/tickets")
@@ -2447,7 +2592,16 @@ async def submit_ticket(
     顺序：提交瞬间抓日志（反映当前 tasks 状态）→ 建工单拿 id → 写日志文件 → 回填 log_path。"""
     from ticket_store import create_ticket, update_ticket_log_path, write_log_file
 
-    need_log = (req.category == "bug") or (req.category == "suggestion" and req.attach_log)
+    feedback = None
+    if req.ai_feedback_id:
+        from ai_feedback_store import get_user_feedback
+        feedback = await get_user_feedback(req.ai_feedback_id, current_user.uid)
+        if not feedback:
+            raise HTTPException(status_code=404, detail="关联的 AI 反馈不存在")
+        if feedback.get("ticket_id"):
+            raise HTTPException(status_code=409, detail="该反馈已转为工单")
+
+    need_log = req.category in ("bug", "ai_feedback") or (req.category == "suggestion" and req.attach_log)
     # ① 先建工单拿 id（log_path 留空）
     ticket = await create_ticket(
         current_user.uid, title=req.title, category=req.category,
@@ -2468,6 +2622,10 @@ async def submit_ticket(
         except Exception as e:
             logger.warning("[Ticket] 抓诊断日志失败 tid=%s: %s", ticket["id"], e)
             # 日志失败不阻断工单提交（工单本身已落库）
+    if feedback:
+        from ai_feedback_store import link_feedback_ticket
+        await link_feedback_ticket(req.ai_feedback_id, current_user.uid, ticket["id"])
+        ticket["ai_feedback_id"] = req.ai_feedback_id
     return {"ok": True, "ticket": ticket}
 
 

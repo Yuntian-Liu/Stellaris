@@ -45,6 +45,8 @@ import InfoTip from '../components/InfoTip'
 import { GLOSSARY } from '../utils/glossary'
 import { useAuth } from '../contexts/AuthContext'
 import { normalizeLatex } from '../utils/latex'
+import useAIFeedback from '../hooks/useAIFeedback'
+import AIFeedbackControls from '../components/AIFeedbackControls'
 
 const { Text, Paragraph } = Typography
 
@@ -72,6 +74,7 @@ function highlightSpeakers(text) {
 
 export default function ResultPage({ taskData, onBack, onNew, onChatToggle, onNeedAuth }) {
   const { user } = useAuth()
+  const { saveFeedback, deleteFeedback, getFeedback } = useAIFeedback(taskData.task_id)
   // MD 导出状态：从 taskData 初始值来，后续本地维护
   const [mdStatus, setMdStatus] = useState(taskData.md_status || 'idle')
   const [mdError, setMdError] = useState(taskData.md_error || null)
@@ -435,6 +438,9 @@ export default function ResultPage({ taskData, onBack, onNew, onChatToggle, onNe
           vault={vaultFor('summary', '概要.md')}
           videoTitle={taskData.video_title || '未知视频'}
           platform={platform}
+          feedback={getFeedback('summary')}
+          onSaveFeedback={saveFeedback}
+          onDeleteFeedback={deleteFeedback}
         />
 
         {/* 预览区：展示真实文本内容 */}
@@ -451,19 +457,29 @@ export default function ResultPage({ taskData, onBack, onNew, onChatToggle, onNe
               <FileTextOutlined style={{ marginRight: 6 }} />
               字幕预览（整理后文本）
             </span>
-            {/* 复制全文：粘到 Word/笔记软件自行编辑的场景 */}
-            <Button
-              type="text"
-              size="small"
-              icon={<CopyOutlined />}
-              onClick={() => {
-                navigator.clipboard.writeText(previewText + COPY_FOOTER)
-                message.success('已复制字幕全文')
-              }}
-              style={{ fontSize: 12, color: 'var(--mute)', padding: '0 4px' }}
-            >
-              复制
-            </Button>
+            <span style={{ display: 'inline-flex', alignItems: 'center' }}>
+              <AIFeedbackControls
+                targetType="transcript"
+                taskId={taskData.task_id}
+                feedback={getFeedback('transcript')}
+                onSave={saveFeedback}
+                onDelete={deleteFeedback}
+                onNeedAuth={onNeedAuth}
+              />
+              {/* 复制全文：粘到 Word/笔记软件自行编辑的场景 */}
+              <Button
+                type="text"
+                size="small"
+                icon={<CopyOutlined />}
+                onClick={() => {
+                  navigator.clipboard.writeText(previewText + COPY_FOOTER)
+                  message.success('已复制字幕全文')
+                }}
+                style={{ fontSize: 12, color: 'var(--mute)', padding: '0 4px' }}
+              >
+                复制
+              </Button>
+            </span>
           </div>
           <div style={{
             background: 'var(--surface-2)',
@@ -592,6 +608,11 @@ export default function ResultPage({ taskData, onBack, onNew, onChatToggle, onNe
               tokens={mdTokens}
               est={estCost(previewText.length, 500)}
               vault={vaultFor('md', '笔记.md')}
+              taskId={taskData.task_id}
+              feedback={getFeedback('md')}
+              onSaveFeedback={saveFeedback}
+              onDeleteFeedback={deleteFeedback}
+              onNeedAuth={onNeedAuth}
             />
 
           </Space>
@@ -662,6 +683,9 @@ export default function ResultPage({ taskData, onBack, onNew, onChatToggle, onNe
               cleaned={cleaned}
               onClose={() => toggleChat(false)}
               onNeedAuth={onNeedAuth}
+              getFeedback={getFeedback}
+              onSaveFeedback={saveFeedback}
+              onDeleteFeedback={deleteFeedback}
             />
           </div>
         </div>
@@ -760,7 +784,7 @@ function DownloadRow({ icon, title, desc, primary = false, onClick, vault }) {
 }
 
 /* ── 子组件：MD 导出行（状态机） ── */
-function MdExportRow({ status, error, onExport, onDownload, cost, tokens, est, vault }) {
+function MdExportRow({ status, error, onExport, onDownload, cost, tokens, est, vault, taskId, feedback, onSaveFeedback, onDeleteFeedback, onNeedAuth }) {
   return (
     <div style={{
       display: 'flex',
@@ -821,13 +845,23 @@ function MdExportRow({ status, error, onExport, onDownload, cost, tokens, est, v
       )}
 
       {status === 'ready' && (
-        /* 下载按钮只出现在 ready（产物已生成），转存项天然不存在"未生成"态 */
-        <VaultStoreControl
-          mode="download"
-          {...vault}
-          onDownload={onDownload}
-          buttonProps={{ type: 'primary', icon: <DownloadOutlined /> }}
-        />
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <AIFeedbackControls
+            targetType="md"
+            taskId={taskId}
+            feedback={feedback}
+            onSave={onSaveFeedback}
+            onDelete={onDeleteFeedback}
+            onNeedAuth={onNeedAuth}
+          />
+          {/* 下载按钮只出现在 ready（产物已生成），转存项天然不存在"未生成"态 */}
+          <VaultStoreControl
+            mode="download"
+            {...vault}
+            onDownload={onDownload}
+            buttonProps={{ type: 'primary', icon: <DownloadOutlined /> }}
+          />
+        </span>
       )}
 
       {status === 'failed' && (
@@ -931,7 +965,7 @@ export const MD_COMPONENTS = {
   ),
 }
 
-function SummarySection({ taskId, initialStatus, initialContent, initialError, initialCost, initialTokens, cleaned, onNeedAuth, chars, vault, videoTitle, platform }) {
+function SummarySection({ taskId, initialStatus, initialContent, initialError, initialCost, initialTokens, cleaned, onNeedAuth, chars, vault, videoTitle, platform, feedback, onSaveFeedback, onDeleteFeedback }) {
   const { user } = useAuth()
   const [status, setStatus] = useState(initialStatus || 'idle')
   const [content, setContent] = useState(initialContent || '')
@@ -1157,6 +1191,14 @@ function SummarySection({ taskId, initialStatus, initialContent, initialError, i
           )}
         </div>
         <span style={{ display: 'inline-flex', alignItems: 'center' }}>
+          <AIFeedbackControls
+            targetType="summary"
+            taskId={taskId}
+            feedback={feedback}
+            onSave={onSaveFeedback}
+            onDelete={onDeleteFeedback}
+            onNeedAuth={onNeedAuth}
+          />
           {/* 复制 / 下载 .md：概要不只是看，也要能带走（前端 Blob 直下，不走后端） */}
           <Button
             type="text"

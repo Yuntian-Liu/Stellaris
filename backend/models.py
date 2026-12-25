@@ -113,6 +113,17 @@ class ChatRequest(BaseModel):
     history: list[ChatMessage] = Field(default_factory=list, description="之前的对话轮次")
 
 
+class AIFeedbackRequest(BaseModel):
+    """AI 双向反馈请求：原文由服务端按定位读取，前端不得直接提交。"""
+    task_id: str = Field(..., min_length=1, max_length=64)
+    target_type: str = Field(..., description="transcript / summary / md / chat")
+    chat_message_id: Optional[int] = Field(None, gt=0)
+    vote: str = Field(..., description="up / down")
+    reasons: list[str] = Field(default_factory=list)
+    comment: Optional[str] = Field(None, max_length=2000)
+    include_original: bool = False
+
+
 class LatexErrorReport(BaseModel):
     """公式渲染错误上报：只收错误类型与元数据，不接收公式原文。"""
     error: str = Field(..., min_length=1, max_length=180)
@@ -130,7 +141,8 @@ class HealthResponse(BaseModel):
 class CreateTicketRequest(BaseModel):
     """提交工单请求体"""
     title: str = Field(..., min_length=1, max_length=200, description="标题")
-    category: str = Field(..., description="bug / suggestion / other")
+    category: str = Field(..., description="bug / suggestion / other / ai_feedback")
+    ai_feedback_id: Optional[int] = Field(None, gt=0, description="点踩反馈转工单时的关联 ID")
     description: str = Field(..., min_length=1, max_length=4000, description="详细描述")
     occur_at: Optional[str] = Field(None, description="Bug: 问题发生时间（用户填写）")
     repro_steps: Optional[str] = Field(None, description="Bug: 复现次数")

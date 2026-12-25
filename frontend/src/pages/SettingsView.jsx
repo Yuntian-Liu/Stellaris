@@ -637,7 +637,7 @@ export default function SettingsView({ onBack, onOpenHistory }) {
         closing={feedbackClosing}
         onAnimDone={() => { setFeedbackOpen(false); setFeedbackClosing(false); goSettingsRoot() }}
       >
-        <FeedbackView onBack={closeFeedback} />
+        <FeedbackView onBack={closeFeedback} onOpenHistory={onOpenHistory} />
       </SubviewShell>
 
       {/* ── 星轨实验室二级界面（同款 shell；含用户版文件柜）── */}

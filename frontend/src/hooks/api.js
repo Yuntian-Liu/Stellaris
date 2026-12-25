@@ -65,7 +65,7 @@ async function request(path, { method = 'GET', body, headers, isForm = false, ke
     const err = await res.json().catch(() => ({}))
     // 维护模式（V1.6.1）：后端 503 + maintenance 标记 → 全站维护屏接管（App 监听）
     if (res.status === 503 && err.maintenance) {
-      window.dispatchEvent(new CustomEvent('stellaris:maintenance'))
+      window.dispatchEvent(new CustomEvent('stellaris:maintenance', { detail: err }))
     }
     const e = new Error(readableDetail(err.detail) || `请求失败 (${res.status})`)
     e.status = res.status
@@ -184,7 +184,7 @@ export async function chatStream(taskId, message, history, { onDelta, onDone } =
         receivedTerminal = true
         // 后端已判空发 error（V1.2.2），这里是旧实例/回归的二次保险
         if (!receivedText) throw new Error('AI 本次未能生成回答，请换个问法或稍后重试')
-        onDone?.(evt.usage, evt.charged)
+        onDone?.(evt.usage, evt.charged, evt.message_id)
       }
       else if (evt.type === 'error') {
         receivedTerminal = true
@@ -251,6 +251,12 @@ export const redeem = (code) =>
   request('/api/redeem', { method: 'POST', body: { code } })
 export const getMembershipHistory = () => request('/api/membership/history')
 
+/* ═══ AI 双向反馈（V1.7.0，需登录）═══ */
+
+export const listAIFeedback = (taskId) => request(`/api/ai-feedback?task_id=${encodeURIComponent(taskId)}`)
+export const putAIFeedback = (payload) => request('/api/ai-feedback', { method: 'PUT', body: payload })
+export const deleteAIFeedback = (fid) => request(`/api/ai-feedback/${fid}`, { method: 'DELETE' })
+
 /* ═══ 反馈工单（V0.9.4，需登录）═══ */
 
 export const ticketApi = {
@@ -291,7 +297,7 @@ export const adminApi = {
   setPin: (pin) => request('/api/admin/pin/set', { method: 'POST', body: { pin } }),
   // 维护模式开关（V1.6.1：迁移日停写窗口）
   getMaintenance: () => request('/api/admin/maintenance'),
-  setMaintenance: (enabled) => request('/api/admin/maintenance', { method: 'POST', body: { enabled } }),
+  setMaintenance: (payload) => request('/api/admin/maintenance', { method: 'POST', body: payload }),
   codesSummary: () => request('/api/admin/codes-summary'),
   featureUsage: (days = 7) => request(`/api/admin/feature-usage?days=${days}`),
   recentTasks: (uid, tid) => {
@@ -334,6 +340,14 @@ export const adminApi = {
   vaultUsers: () => request('/api/admin/vault/users'),
   vaultSetUser: (payload) => request('/api/admin/vault/user', { method: 'POST', body: payload }),
   llmHealth: () => request('/api/admin/llm-health'),
+  listAIFeedback: (params) => {
+    const query = new URLSearchParams()
+    Object.entries(params || {}).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') query.set(key, value)
+    })
+    return request(`/api/admin/ai-feedback${query.size ? `?${query}` : ''}`)
+  },
+  getAIFeedback: (fid) => request(`/api/admin/ai-feedback/${fid}`),
 }
 
-export default { submit, upload, uploadWithProgress, getTask, getDownloadUrl, exportMarkdown, summarize, estimate, getAsrModels, chat, chatStream, getChat, getStats, getBilling, getHistory, searchHistory, searchHistoryAI, exchange, getLedger, redeemPreview, redeem, getMembershipHistory, cleanupTask, authApi, adminApi, ticketApi, vaultApi }
+export default { submit, upload, uploadWithProgress, getTask, getDownloadUrl, exportMarkdown, summarize, estimate, getAsrModels, chat, chatStream, getChat, getStats, getBilling, getHistory, searchHistory, searchHistoryAI, exchange, getLedger, redeemPreview, redeem, getMembershipHistory, cleanupTask, listAIFeedback, putAIFeedback, deleteAIFeedback, authApi, adminApi, ticketApi, vaultApi }
