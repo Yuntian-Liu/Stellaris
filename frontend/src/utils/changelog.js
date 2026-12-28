@@ -5,10 +5,10 @@
  * ⚠️ 公开文件：不得出现私人信息（姓名/化名/感情相关代称等）
  */
 
-export const APP_VERSION = 'V1.7.0 Pollux'
+export const APP_VERSION = 'V1.7.1 Pollux'
 
 /** 协议版本（用户协议/隐私政策/会员协议最后更新日期，改协议时同步递增；同一天多次修订追加 .2/.3 后缀） */
-export const AGREEMENT_VERSION = '2026-12-25.2'
+export const AGREEMENT_VERSION = '2026-12-28.2'
 
 /** 取全站最新更新条目（有 patch 取最新 patch，否则取最新 minor） */
 export function getLatestUpdate() {
@@ -30,7 +30,17 @@ export const CHANGELOG = [
       '反馈原文默认不保存，只有你主动选择提供时才用于核查；反馈数据不用于训练模型',
       '管理后台新增 AI 反馈统计与详情，通用工单同步支持 AI 内容反馈',
     ],
-    patches: [],
+    patches: [
+      {
+        version: 'V1.7.1', date: '2026-12-28',
+        items: [
+          '支持绑定或更换手机号，之后可直接使用短信验证码登录，原有邮箱与密码登录继续保留',
+          '登录人机验证可切换至阿里云 ESA：邮箱发码、密码登录、手机登录与手机号绑定均有新体验，自建图形验证码仍保留为后备',
+          '诊断信息新增短信与人机验证配置状态，便于排查发送失败、验签异常和配置缺失',
+          '用户协议与隐私政策已同步更新手机号、短信服务及 ESA 人机验证相关说明',
+        ],
+      },
+    ],
   },
   {
     version: 'V1.6.0', codename: 'Betelgeuse', date: '2026-10-19',

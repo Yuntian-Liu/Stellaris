@@ -8,7 +8,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate, useMatch, useSearchParams } from 'react-router'
 import { Button, Input, Modal, Tabs, Tag, message } from 'antd'
 import {
-  ArrowLeftOutlined, RightOutlined, UserOutlined, MailOutlined,
+  ArrowLeftOutlined, RightOutlined, UserOutlined, MailOutlined, MobileOutlined,
   IdcardOutlined, CrownOutlined, LockOutlined, FileTextOutlined,
   SafetyCertificateOutlined, HistoryOutlined, LogoutOutlined,
   EditOutlined, GithubOutlined, DownOutlined, DotChartOutlined,
@@ -20,6 +20,7 @@ import api, { authApi, getToken, ticketApi, vaultApi } from '../hooks/api'
 import { useAuth } from '../contexts/AuthContext'
 import AgreementModal from '../components/AgreementModal'
 import CaptchaField from '../components/auth/CaptchaField'
+import PhoneBindModal from '../components/auth/PhoneBindModal'
 import OtpInput from '../components/bencho/OtpInput'
 import LabelInput from '../components/bencho/LabelInput'
 import ExchangeModal from '../components/ExchangeModal'
@@ -95,6 +96,7 @@ export default function SettingsView({ onBack, onOpenHistory }) {
   const [nicknameOpen, setNicknameOpen] = useState(false)
   const [avatarOpen, setAvatarOpen] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
+  const [phoneOpen, setPhoneOpen] = useState(false)
   const [exchangeOpen, setExchangeOpen] = useState(false)
   const [redeemOpen, setRedeemOpen] = useState(false)     // 兑换码弹窗
   const [memHistoryOpen, setMemHistoryOpen] = useState(false) // 开通记录弹窗
@@ -398,6 +400,12 @@ export default function SettingsView({ onBack, onOpenHistory }) {
         <Divider />
         <RowItem icon={<MailOutlined />} tint="#10b981" label="邮箱" value={user.email} />
         <Divider />
+        <RowItem
+          icon={<MobileOutlined />} tint="#0ea5e9" label="手机号"
+          value={user.phone ? `${user.phone.slice(0, 3)}****${user.phone.slice(-4)}` : '未绑定'}
+          onClick={() => setPhoneOpen(true)}
+        />
+        <Divider />
         <RowItem icon={<IdcardOutlined />} tint="#8b5cf6" label="UID"
           value={<span className="font-mono">{user.uid}</span>} />
         <Divider />
@@ -538,6 +546,10 @@ export default function SettingsView({ onBack, onOpenHistory }) {
         onClose={() => setAvatarOpen(false)} onSaved={refresh}
       />
       <PasswordModal open={passwordOpen} email={user.email} onClose={() => setPasswordOpen(false)} />
+      <PhoneBindModal
+        open={phoneOpen} currentPhone={user.phone}
+        onClose={() => setPhoneOpen(false)} onSaved={refresh}
+      />
       <ExchangeModal
         open={exchangeOpen}
         billing={billing}
@@ -1175,6 +1187,7 @@ function OpenSourceModal({ open, onClose }) {
             ['FFmpeg', '音视频处理'],
             ['react-markdown / KaTeX', 'Markdown 与公式渲染'],
             ['Pillow', '图形验证码'],
+            ['Alibaba Cloud Dysmsapi SDK', '阿里云短信服务'],
             ['DiceBear', '头像生成（MIT）'],
           ].map(([name, desc], i, arr) => (
             <div key={name} style={{

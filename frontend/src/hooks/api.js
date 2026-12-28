@@ -215,13 +215,30 @@ export const authApi = {
   checkEmail: (email) => request('/api/auth/check-email', { method: 'POST', body: { email } }),
   sendCode: (email, captcha) => request('/api/auth/send-code', {
     method: 'POST',
-    // V1.2.2 自托管图形验证码：captcha = {captchaId, answer}（dev bypass 时 CaptchaField 会给占位值）
+    headers: captcha?.verifyParam ? { 'captcha-verify-param': captcha.verifyParam } : {},
     body: { email, captcha_id: captcha?.captchaId || null, captcha_answer: captcha?.answer || null },
   }),
   loginCode: (email, code) => request('/api/auth/login-code', { method: 'POST', body: { email, code } }),
+  sendSmsCode: (phone, captcha) => request('/api/auth/sms/send-code', {
+    method: 'POST',
+    headers: captcha?.verifyParam ? { 'captcha-verify-param': captcha.verifyParam } : {},
+    body: { phone, captcha_id: captcha?.captchaId || null, captcha_answer: captcha?.answer || null },
+  }),
+  loginSms: (phone, code) => request('/api/auth/login-sms', {
+    method: 'POST', body: { phone, code },
+  }),
+  sendBindSmsCode: (phone, captcha) => request('/api/auth/phone/send-bind-code', {
+    method: 'POST',
+    headers: captcha?.verifyParam ? { 'captcha-verify-param': captcha.verifyParam } : {},
+    body: { phone, captcha_id: captcha?.captchaId || null, captcha_answer: captcha?.answer || null },
+  }),
+  bindPhone: (phone, code) => request('/api/auth/phone/bind', {
+    method: 'POST', body: { phone, code },
+  }),
   register: (payload) => request('/api/auth/register', { method: 'POST', body: payload }),
   loginPassword: (email_or_uid, password, captcha) => request('/api/auth/login-password', {
     method: 'POST',
+    headers: captcha?.verifyParam ? { 'captcha-verify-param': captcha.verifyParam } : {},
     body: { email_or_uid, password, captcha_id: captcha?.captchaId || null, captcha_answer: captcha?.answer || null },
   }),
   getMe: () => request('/api/auth/me'),

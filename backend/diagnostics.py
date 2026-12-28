@@ -23,6 +23,9 @@ from config import (
     AFDIAN_USER_ID, AFDIAN_API_TOKEN, AFDIAN_SHOP_URL, AFDIAN_PLAN_MAP,
     JWT_SECRET, COS_SECRET_ID, VAULT_TOKEN,
     DASHSCOPE_API_KEY, DASHSCOPE_BASE_URL,
+    ALIBABA_CLOUD_ACCESS_KEY_ID, ALIBABA_CLOUD_ACCESS_KEY_SECRET,
+    ALIBABA_SMS_SIGN_NAME, ALIBABA_SMS_TEMPLATE_CODE, SMS_ENABLED,
+    ALIYUN_CAPTCHA_PREFIX, esa_captcha_enabled,
 )
 from database import async_session
 from billing_store import UserBilling, BillingLedger, BILLING_TIERS
@@ -135,8 +138,15 @@ async def build_diagnostics(uid: int, app_version: str, tasks: dict) -> dict:
         "dashscope_key_set": bool(DASHSCOPE_API_KEY),
         "dashscope_base_url": DASHSCOPE_BASE_URL,
         "llm_key_set": bool(LLM_API_KEY),
-        # V1.2.2 起人机验证自托管（auth/captcha.py），无外部密钥，turnstile_set 退役
-        "captcha": "self-hosted",
+        # 人机验证：self=自托管 / esa=边缘验签；身份标只报是否配置
+        "captcha": "esa" if esa_captcha_enabled() else "self",
+        "aliyun_captcha_prefix_set": bool(ALIYUN_CAPTCHA_PREFIX),
+        # 阿里云短信：AccessKey/签名/模板只报布尔，不导出真实值
+        "sms_enabled": SMS_ENABLED,
+        "sms_access_key_id_set": bool(ALIBABA_CLOUD_ACCESS_KEY_ID),
+        "sms_access_key_secret_set": bool(ALIBABA_CLOUD_ACCESS_KEY_SECRET),
+        "sms_sign_name_set": bool(ALIBABA_SMS_SIGN_NAME),
+        "sms_template_code_set": bool(ALIBABA_SMS_TEMPLATE_CODE),
         # V1.3.0 峰谷定价：生效 LLM 是否启用峰谷（判 False 时成本可能按单一价）
         "llm_peak_offpeak": await _llm_has_peak_offpeak(),
         "resend_set": bool(RESEND_API_KEY),

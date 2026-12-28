@@ -55,6 +55,8 @@ _EXPECTED_COLUMNS = [
     ("users", "vault_enabled", "BOOLEAN"),
     ("users", "vault_quota_mb", "INTEGER"),
     ("users", "vault_rejected_at", "DATETIME"),
+    ("users", "phone", "VARCHAR(16)"),
+    ("users", "phone_verified_at", "DATETIME"),
     ("redeem_codes", "grant_mode", "VARCHAR"),
     ("redeem_codes", "quantum_grant", "INTEGER"),
     ("redeem_codes", "gravity_grant", "INTEGER"),

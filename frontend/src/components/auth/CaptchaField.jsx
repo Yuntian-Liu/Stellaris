@@ -1,21 +1,49 @@
 /**
- * 图形验证码小组件（V1.2.2 自托管，替代 TurnstileField）
- * 生产：拉 /api/captcha 显示图片 + 输入框 + 刷新；非生产：自动 bypass 并显示提示
- * 用法：<CaptchaField onChange={(v) => setCaptcha(v)} refreshKey={n} />
- *   - onChange({ captchaId, answer }) 填了答案回传对象，否则回传 null
- *   - refreshKey 变化时重新生成（提交失败后父组件 ++，因为票据一次性已消耗）
+ * 人机验证通道选择：默认自托管图形码；配置完整时切换 ESA。
+ * refreshKey 变化时重新生成/刷新，业务提交失败后父组件负责递增。
  */
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { ReloadOutlined } from '@ant-design/icons'
 import LabelInput from '../bencho/LabelInput'
+import EsaCaptchaField from './EsaCaptchaField'
 
-export default function CaptchaField({ onChange, refreshKey = 0 }) {
+export default function CaptchaField(props) {
+  const [config, setConfig] = useState(null)
+
+  useEffect(() => {
+    let active = true
+    fetch('/api/config')
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`config ${response.status}`)
+        const data = await response.json()
+        if (active) setConfig(data)
+      })
+      .catch(() => {
+        if (active) setConfig({ captcha: 'self', is_prod: true })
+      })
+    return () => { active = false }
+  }, [])
+
+  if (!config) return null
+  if (config.captcha === 'esa') {
+    return (
+      <EsaCaptchaField
+        prefix={config.aliyun_captcha_prefix}
+        scene={props.esaScene || 'code'}
+        onChange={props.onChange}
+        refreshKey={props.refreshKey}
+      />
+    )
+  }
+  return <SelfCaptchaField {...props} />
+}
+
+function SelfCaptchaField({ onChange, refreshKey = 0 }) {
   const [captcha, setCaptcha] = useState(null)  // {captcha_id, image}
   const [answer, setAnswer] = useState('')
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
-  const genRef = useRef(0)   // 竞态防护：过期响应丢弃（Codex 06）
-  // 本机联调（IS_PROD=true 时）：显示跳过入口；后端按 socket peer 判定，外网不可伪造
+  const genRef = useRef(0)
   const isLocal = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(window.location.hostname)
 
   const load = useCallback(async () => {
@@ -26,10 +54,9 @@ export default function CaptchaField({ onChange, refreshKey = 0 }) {
     onChange?.(null)
     try {
       const cfgRes = await fetch('/api/config')
-      if (!cfgRes.ok) throw new Error(`config ${cfgRes.status}`)   // 500 不得误判为 dev bypass（Codex 06）
+      if (!cfgRes.ok) throw new Error(`config ${cfgRes.status}`)
       const cfg = await cfgRes.json()
       if (cfg.is_prod === false) {
-        // 开发模式：后端 IS_PROD=false 直接 bypass，值只是占位
         setCaptcha(null)
         onChange?.({ captchaId: null, answer: 'dev-bypass' })
         return
@@ -37,10 +64,9 @@ export default function CaptchaField({ onChange, refreshKey = 0 }) {
       const r = await fetch('/api/captcha')
       if (!r.ok) throw new Error(`captcha ${r.status}`)
       const data = await r.json()
-      if (gen !== genRef.current) return   // 已有更新的挑战，丢弃
+      if (gen !== genRef.current) return
       setCaptcha(data)
     } catch {
-      // Codex 03 棒：加载失败给可读错误，不静默伪装成 bypass
       if (gen !== genRef.current) return
       setCaptcha(null)
       setFailed(true)
@@ -59,7 +85,6 @@ export default function CaptchaField({ onChange, refreshKey = 0 }) {
     onChange?.(a ? { captchaId: captcha.captcha_id, answer: a } : null)
   }
 
-  // 非生产：无图，显示提示
   if (!loading && !captcha && !failed) {
     return (
       <div style={{ marginBottom: 12, fontSize: 12, color: 'var(--mute)', textAlign: 'center' }}>
@@ -71,8 +96,6 @@ export default function CaptchaField({ onChange, refreshKey = 0 }) {
   return (
     <div style={{ marginBottom: 12 }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-        {/* 图形验证码框也走 LabelInput（全站输入框统一）；lbi 自带 10px 顶部
-            留白给上浮标签，图片/刷新按钮用 marginTop 对齐框体上缘 */}
         <div style={{ flex: 1, minWidth: 0 }}>
           <LabelInput
             label="图形验证码"

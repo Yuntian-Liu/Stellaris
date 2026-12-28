@@ -14,7 +14,7 @@ import LabelInput from '../bencho/LabelInput'
 
 export default function EmailStep({ onSuccess }) {
   const [email, setEmail] = useState('')
-  const [mode, setMode] = useState('code')  // 'code' | 'password'
+  const [mode, setMode] = useState('code')  // 'code' | 'sms' | 'password'
   const [password, setPassword] = useState('')
   const [agreed, setAgreed] = useState(false)
   const [captcha, setCaptcha] = useState(null)       // {captchaId, answer} | null
@@ -32,13 +32,18 @@ export default function EmailStep({ onSuccess }) {
 
   const handleSendCode = async () => {
     setError('')
-    if (!email) { setError('请输入邮箱地址'); return }
+    if (!email) { setError(mode === 'sms' ? '请输入手机号' : '请输入邮箱地址'); return }
+    if (mode === 'sms' && !/^1[3-9]\d{9}$/.test(email.trim())) {
+      setError('请输入正确的 11 位手机号')
+      return
+    }
     if (!agreed) { setError('请先阅读并同意用户协议与隐私政策'); return }
     if (!captcha) { setError('请完成人机验证'); return }
     setLoading(true)
     try {
-      await authApi.sendCode(email, captcha)
-      onSuccess({ step: 'code', email, mode })
+      if (mode === 'sms') await authApi.sendSmsCode(email.trim(), captcha)
+      else await authApi.sendCode(email, captcha)
+      onSuccess({ step: 'code', email: email.trim(), mode })
     } catch (e) {
       setError(e.message)
       setCaptchaKey(k => k + 1)   // 票据已消耗（一次性），换新题
@@ -78,7 +83,8 @@ export default function EmailStep({ onSuccess }) {
         value={mode}
         onChange={setMode}
         options={[
-          { label: '验证码登录', value: 'code' },
+          { label: '邮箱验证码', value: 'code' },
+          { label: '手机号', value: 'sms' },
           { label: '密码登录', value: 'password' },
         ]}
         style={{ marginBottom: 20 }}
@@ -86,10 +92,10 @@ export default function EmailStep({ onSuccess }) {
 
       <div style={{ marginBottom: 12 }}>
         <LabelInput
-          label="邮箱地址或 UID"
+          label={mode === 'sms' ? '手机号' : '邮箱地址或 UID'}
           value={email}
           onChange={setEmail}
-          autoComplete="username"
+          autoComplete={mode === 'sms' ? 'tel' : 'username'}
         />
       </div>
 
@@ -112,7 +118,7 @@ export default function EmailStep({ onSuccess }) {
         </>
       )}
 
-      <CaptchaField onChange={setCaptcha} refreshKey={captchaKey} />
+      <CaptchaField onChange={setCaptcha} refreshKey={captchaKey} esaScene={mode} />
 
       <div style={{ marginBottom: 16, fontSize: 13, lineHeight: 1.6 }}>
         <Checkbox checked={agreed} onChange={e => setAgreed(e.target.checked)}>
@@ -139,9 +145,9 @@ export default function EmailStep({ onSuccess }) {
             block
             disabled={!agreed || !captcha}
             loading={loading}
-            onClick={mode === 'code' ? handleSendCode : handlePasswordLogin}
+            onClick={mode === 'password' ? handlePasswordLogin : handleSendCode}
           >
-            {mode === 'code' ? '发送验证码' : '登录'}
+            {mode === 'password' ? '登录' : '发送验证码'}
           </Button>
         </span>
       </Tooltip>

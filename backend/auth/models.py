@@ -30,6 +30,9 @@ class User(Base):
     # V1.2.1 内测申请显式拒绝时间（非空=未通过，7 天冷却基准；开通/重新申请/撤销时清空）
     vault_rejected_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     badge: Mapped[str | None] = mapped_column(String, nullable=True)
+    # 手机号登录：可空唯一；仅在验证码验证成功后写入
+    phone: Mapped[str | None] = mapped_column(String(16), unique=True, index=True, nullable=True)
+    phone_verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now()
@@ -42,6 +45,18 @@ class VerificationCode(Base):
     # email 作主键：同一邮箱同时只存一条（UPSERT 覆盖）
     email: Mapped[str] = mapped_column(String, primary_key=True)
     code: Mapped[str] = mapped_column(String, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class SmsVerificationCode(Base):
+    """短信验证码：每个手机号、每种用途仅保留最新一条。"""
+    __tablename__ = "sms_verification_codes"
+
+    phone: Mapped[str] = mapped_column(String(16), primary_key=True)
+    purpose: Mapped[str] = mapped_column(String(16), primary_key=True)
+    code_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

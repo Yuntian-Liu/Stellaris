@@ -8,6 +8,9 @@ from config import (
     COS_SECRET_ID, COS_SECRET_KEY, COS_BUCKET,
     MIMO_API_KEY, LLM_API_KEY,
     AFDIAN_API_TOKEN, RESEND_API_KEY,
+    ALIBABA_CLOUD_ACCESS_KEY_ID, ALIBABA_CLOUD_ACCESS_KEY_SECRET,
+    ALIBABA_SMS_SIGN_NAME, ALIBABA_SMS_TEMPLATE_CODE, SMS_ENABLED,
+    ALIYUN_CAPTCHA_PREFIX, esa_captcha_enabled,
 )
 from auth.utils import (
     RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_SEC,
@@ -54,6 +57,14 @@ def get_security_status() -> dict:
             "cos_configured": bool(COS_SECRET_ID and COS_SECRET_KEY and COS_BUCKET),
             "afdian_token_set": bool(AFDIAN_API_TOKEN),
             "resend_key_set": bool(RESEND_API_KEY),
+            "sms_configured": bool(
+                SMS_ENABLED
+                and ALIBABA_CLOUD_ACCESS_KEY_ID
+                and ALIBABA_CLOUD_ACCESS_KEY_SECRET
+                and ALIBABA_SMS_SIGN_NAME
+                and ALIBABA_SMS_TEMPLATE_CODE
+            ),
+            "esa_captcha_configured": esa_captcha_enabled(),
         },
         "p1_gaps": [],
     }

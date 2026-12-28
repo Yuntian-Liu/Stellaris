@@ -12,6 +12,23 @@ class UserPublic(BaseModel):
     avatar_seed: str
     bio: str | None = None
     is_admin: bool = False
+    phone: str | None = None
+
+
+class SmsSendCodeRequest(BaseModel):
+    phone: str = Field(..., min_length=11, max_length=16)
+    captcha_id: str | None = Field(None, max_length=64)
+    captcha_answer: str | None = Field(None, max_length=16)
+
+
+class SmsLoginRequest(BaseModel):
+    phone: str = Field(..., min_length=11, max_length=16)
+    code: str = Field(..., min_length=6, max_length=6)
+
+
+class SmsBindRequest(BaseModel):
+    phone: str = Field(..., min_length=11, max_length=16)
+    code: str = Field(..., min_length=6, max_length=6)
 
 
 class CheckEmailRequest(BaseModel):

@@ -1783,7 +1783,8 @@ function SecurityPanel() {
           const labels = {
             jwt_secret_set: 'JWT 密钥', mimo_key_set: 'Mimo ASR', llm_key_set: 'LLM (DeepSeek)',
             cos_configured: 'COS 备份', afdian_token_set: '爱发电 Token',
-            resend_key_set: 'Resend 邮件',
+            resend_key_set: 'Resend 邮件', sms_configured: '阿里云短信',
+            esa_captcha_configured: 'ESA 人机验证',
           }
           return <Row key={k} label={labels[k] || k} value={v ? '✅ 已设' : '❌ 未设'} ok={v} />
         })}

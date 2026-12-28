@@ -106,7 +106,20 @@ JWT_EXPIRE_DAYS = 30
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 RESEND_FROM = os.getenv("RESEND_FROM", "Stellaris <noreply@ytunx.com>")
 
-# 人机验证（V1.2.2 起）：自托管图形验证码（auth/captcha.py），无需任何外部密钥
+# 阿里云短信（仅后端调用；默认关闭，开发模式验证码打印日志）
+ALIBABA_CLOUD_ACCESS_KEY_ID = os.getenv("ALIBABA_CLOUD_ACCESS_KEY_ID", "")
+ALIBABA_CLOUD_ACCESS_KEY_SECRET = os.getenv("ALIBABA_CLOUD_ACCESS_KEY_SECRET", "")
+ALIBABA_SMS_SIGN_NAME = os.getenv("ALIBABA_SMS_SIGN_NAME", "")
+ALIBABA_SMS_TEMPLATE_CODE = os.getenv("ALIBABA_SMS_TEMPLATE_CODE", "")
+SMS_ENABLED = os.getenv("SMS_ENABLED", "false").lower() == "true"
+
+# 人机验证：默认自托管；ESA 仅在显式启用且配置身份标后生效
+CAPTCHA_PROVIDER = os.getenv("CAPTCHA_PROVIDER", "self").strip().lower()
+ALIYUN_CAPTCHA_PREFIX = os.getenv("ALIYUN_CAPTCHA_PREFIX", "").strip()
+
+
+def esa_captcha_enabled() -> bool:
+    return CAPTCHA_PROVIDER == "esa" and bool(ALIYUN_CAPTCHA_PREFIX)
 
 # 运行环境（true=真实发邮件+强制人机验证；false=验证码打印日志+人机验证 bypass）
 IS_PROD = os.getenv("IS_PROD", "false").lower() == "true"

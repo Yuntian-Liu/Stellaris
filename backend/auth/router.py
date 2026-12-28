@@ -29,7 +29,7 @@ from auth.utils import (
     hash_password, verify_password, validate_password_strength, get_next_uid,
 )
 from auth.email import send_verification_code
-from auth.captcha import verify_captcha
+from auth.captcha import verify_request_captcha
 from auth.dependencies import get_current_user
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -43,6 +43,7 @@ def _user_to_public(user: User) -> UserPublic:
     return UserPublic(
         uid=user.uid, email=user.email, nickname=user.nickname,
         avatar_seed=user.avatar_seed, bio=user.bio, is_admin=user.is_admin,
+        phone=user.phone,
     )
 
 
@@ -101,8 +102,7 @@ async def send_code(
     # V1.2.2：自托管图形验证码（替代 Turnstile）。
     # remote_ip 传 socket peer 而非 get_client_ip——XFF 是客户端可控头，bypass 判定
     # 必须建立在不可伪造的值上（ZCode 05 棒发现 1）；限流才继续用 get_client_ip
-    if not await verify_captcha(req.captcha_id, req.captcha_answer,
-                                request.client.host if request.client else None):
+    if not await verify_request_captcha(request, req.captcha_id, req.captcha_answer):
         raise HTTPException(status_code=403, detail="人机验证失败,请重试")
     if not check_send_code_rate(client_ip):
         raise HTTPException(status_code=429, detail="发送过于频繁,请 1 分钟后再试")
@@ -247,8 +247,7 @@ async def login_password(
     """密码登录:支持邮箱或 UID(纯数字按 UID 查)"""
     # P1-10 安全：人机验证（V1.2.2 换自托管图形验证码）。
     # remote_ip 传 socket peer（不可伪造）；XFF 推导值只用于限流（ZCode 05 棒发现 1）
-    if not await verify_captcha(req.captcha_id, req.captcha_answer,
-                                request.client.host if request.client else None):
+    if not await verify_request_captcha(request, req.captcha_id, req.captcha_answer):
         raise HTTPException(status_code=403, detail="人机验证失败，请重试")
     # P0-4 安全：IP 级限流防暴力撞密码（10 次/分钟）
     ip = get_client_ip(request)  # P1-12: X-Forwarded-For 拿真实 IP

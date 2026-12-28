@@ -25,7 +25,7 @@ import uuid
 
 from captcha.image import ImageCaptcha
 
-from config import IS_PROD
+from config import IS_PROD, esa_captcha_enabled
 
 CAPTCHA_TTL_SEC = 300          # 5 分钟过期
 _DEV_ANSWER = "dev-bypass"     # 本机联调魔数（仅本机 IP 生效）
@@ -90,3 +90,12 @@ async def verify_captcha(captcha_id: str | None, answer: str | None,
         return False
     # NFKC 归一：中文输入法全角数字/字母转半角，免得用户答对被判错
     return unicodedata.normalize("NFKC", answer.strip()).lower() == expected.lower()
+
+
+async def verify_request_captcha(request, captcha_id: str | None, answer: str | None) -> bool:
+    """按运行模式校验：ESA 必须带验签参数；self 保留原图形验证码与 dev bypass。"""
+    if esa_captcha_enabled():
+        return bool(request.headers.get("captcha-verify-param", "").strip())
+    return await verify_captcha(
+        captcha_id, answer, request.client.host if request.client else None,
+    )

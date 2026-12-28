@@ -25,6 +25,7 @@ email-validator>=2.0.0     # Pydantic EmailStr 依赖
 cryptography>=42.0.0       # 爱发电 webhook RSA-SHA256 验签
 captcha>=0.5.0             # 自托管图形人机验证（V1.2.2 替代 Cloudflare Turnstile）
 Pillow>=10.0.0             # captcha 的图片生成依赖（显式声明）
+alibabacloud_dysmsapi20170525  # 阿里云短信服务官方 SDK（手机号验证码）
 
 # ===== 数据库备份（腾讯云 COS）=====
 cos-python-sdk-v5>=1.9.0   # SQLite 自动备份到对象存储

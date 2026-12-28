@@ -52,6 +52,7 @@ from pipeline.export import (
 
 from database import init_db, get_db, async_session
 from auth.router import router as auth_router
+from auth.sms_router import router as sms_auth_router
 from auth.dependencies import get_current_user, get_current_user_optional, get_admin_user
 from auth.models import User
 from auth.utils import decode_access_token, get_client_ip, check_estimate_rate, check_uid_rate   # get_client_ip: P1-12 X-Forwarded-For 拿真实 IP
@@ -177,7 +178,7 @@ async def _periodic_cleanup():
 app = FastAPI(
     title="Stellaris",
     description="Turning voices into words you can read.",
-    version="1.7.0-pollux",
+    version="1.7.1-pollux",
     lifespan=lifespan,
 )
 
@@ -269,6 +270,7 @@ async def _global_exception_handler(request, exc):
 
 # ===== Auth 子模块路由 =====
 app.include_router(auth_router)
+app.include_router(sms_auth_router)
 
 
 # ===== 路由 =====
@@ -286,12 +288,15 @@ async def get_public_config():
     V1.2.2：人机验证改自托管图形验证码，不再需要 turnstile_site_key。
     """
     from config import IS_PROD, AFDIAN_SHOP_URL, AFDIAN_PLAN_URLS
+    from config import ALIYUN_CAPTCHA_PREFIX, esa_captcha_enabled
     try:
         plan_urls = json.loads(AFDIAN_PLAN_URLS or "{}")
     except json.JSONDecodeError:
         plan_urls = {}
     return {
         "is_prod": IS_PROD,
+        "captcha": "esa" if esa_captcha_enabled() else "self",
+        "aliyun_captcha_prefix": ALIYUN_CAPTCHA_PREFIX if esa_captcha_enabled() else "",
         "afdian_shop_url": AFDIAN_SHOP_URL,
         "afdian_plan_urls": plan_urls,
     }
